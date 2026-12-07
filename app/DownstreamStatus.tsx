@@ -34,13 +34,11 @@ export default function DownstreamStatus() {
       {streak && streak.current > 0 && !streak.playedToday ? (
         <span className="font-semibold text-coral-deep">Keep your {streak.current}-day streak going</span>
       ) : (
-        <>
-          <span>5 drops</span>
-          <span aria-hidden="true">·</span>
-          <span>2 to 5 minutes</span>
-        </>
+        // As on Slice's card: one unbreakable group, the count only on the homepage's phone tiles.
+        <span className="whitespace-nowrap">
+          5 drops<span className="max-sm:hidden"> · 2 to 5 minutes</span>
+        </span>
       )}
-      <span aria-hidden="true">·</span>
       <span className="flex items-center gap-1 font-semibold text-coral-deep">
         Play
         <svg viewBox="0 0 20 20" className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true">

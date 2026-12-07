@@ -38,8 +38,14 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-#impeccable
+#skills
 .impeccable
+.taste-skill
+
+#scripts not needed for deployment
+/scripts/marketing/
+/scripts/brand/
+/shots
 
 #claude
 .claude
@@ -72,3 +78,7 @@ CLAUDE.md
 # Python bytecode caches, in any scripts folder (banner.py imports make_og.py, so brand/ gets one)
 __pycache__/
 *.pyc
+
+# taste-skill design checks: build state, Chrome profiles, screenshots
+/.taste-skill/
+/shots/

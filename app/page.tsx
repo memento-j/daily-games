@@ -1,224 +1,436 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import JsonLd from "@/components/JsonLd";
+import SupportLink from "@/components/SupportLink";
+import ThemeToggle from "@/components/ThemeToggle";
 import { pageMetadata, siteJsonLd } from "@/lib/seo";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
+import { countryPages } from "./countries/data";
 import DownstreamStatus from "./DownstreamStatus";
-import SliceStatus from "./SliceStatus";
 import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
-import SiteFooter from "@/components/SiteFooter";
-import ThemeToggle from "@/components/ThemeToggle";
-import TodayDate from "./TodayDate";
 import { HomePeeker, TodayProgress } from "./HomeToday";
+import SliceStatus from "./SliceStatus";
+import TodayDate from "./TodayDate";
 
-// The homepage: a short list of the site's daily games. A Server Component, so
-// all of this text is in the static HTML (good for search and, later, AdSense);
-// only today's date is filled in by the browser.
+// The homepage: a stack of screens (the taste-skill's layout rules, built in Tailwind).
+//   1. Today's games: a tile per game with today's status, so a new game is one more tile.
+//   2. Slice and 3. Downstream: one screen each, the game on a laptop and a phone.
+//   4. A statement: the dealt "moment", a headline that ripples under the pointer.
+//   5. The country pages. 6. Questions. 7. The closing footer.
+//
+// From the taste-skill kit (public/assets, copied unedited) only two pieces load, both
+// on this page alone: the motion layer (assets/motion: the hero's entrance, buttons that
+// step and press, cards that lift, photographs that zoom; it acts on the class names
+// .btn, .card, .m-zoom and data-enter) and the moment (assets/moments, liquid-type).
+// Their stylesheets are plain <link>s in the page, which React removes with it. Links
+// off this page are plain <a>s (full page loads), so the kit's scripts stay here too.
 
-// "Daily geography puzzles" is what people search for; the brand alone isn't yet. Under
-// ~60 characters, so Google shows it whole, and it names both games.
-export const metadata: Metadata = pageMetadata({
-  title: `${SITE_NAME}: free daily geography puzzles · Slice & Downstream`,
-  absoluteTitle: true,
-  description: SITE_DESCRIPTION,
-  path: "/",
-});
+export const metadata: Metadata = {
+  ...pageMetadata({
+    title: `${SITE_NAME}: free daily geography puzzles · Slice & Downstream`,
+    absoluteTitle: true,
+    description: SITE_DESCRIPTION,
+    path: "/",
+  }),
+  // The kit's checker reads the page's kind from these.
+  other: { "site-kind": "gaming", "page-type": "software" },
+};
+
+// The few variables the motion layer reads, in Pondo's colours (they follow dark mode),
+// and the closing footer's own dark ground.
+const PAGE_CSS = `
+:root {
+  --bg: var(--color-land); --ink: var(--color-ink); --card: var(--color-card);
+  --action: var(--color-coral-strong); --action-ink: #fff;
+  --line-strong: color-mix(in oklab, var(--color-ink) 22%, transparent);
+  --r-btn: 999px; --ease: cubic-bezier(.2, .8, .2, 1);
+  --inv-bg: #121a2b; --inv-ink: #eef0ec; --inv-muted: #a3aab6; --inv-line: rgb(238 240 236 / .14);
+}
+:root[data-theme="dark"] { --action: #cf3640; --inv-bg: #090d12; }
+html { scroll-padding-top: 0; }
+.hero .mo-lt__type { font-size: clamp(44px, 6.4vw, 104px); line-height: 1; letter-spacing: -0.045em; max-width: 13ch; margin-inline: auto; }
+`;
+
+// One column for every section: 1280 wide, 80 px in from the edges on a desktop
+// (48 on a tablet, 24 on a phone), the same left and right lines all the way down.
+const WRAP = "wrap mx-auto w-[min(100%-3rem,1280px)] sm:w-[min(100%-8rem,1280px)] lg:w-[min(100%-10rem,1280px)]";
+// A section is as tall as what it holds (developer's call, 2026-12-06: the skill's one-screen
+// sections left too much empty space), with the same padding above and below everywhere.
+const SECTION = "relative py-14 sm:py-16 lg:py-20";
+const H2 = "font-display text-[clamp(30px,1.72vw+23.3px,48px)] leading-[1.08] font-medium tracking-[-0.035em] text-balance";
+const LEAD = "text-lg leading-relaxed text-ink-soft lg:text-xl";
+const PRIMARY =
+  "btn btn--primary inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[var(--action)] px-6 text-base font-semibold whitespace-nowrap text-white max-sm:w-full";
+const LINK = "link inline-flex min-h-11 items-center gap-1.5 font-semibold text-ink underline decoration-ink/25 underline-offset-4";
+const FRAME = "relative min-h-0 overflow-hidden rounded-[24px]";
+
+const ARROW = (
+  <svg className="m-arrow size-3 overflow-visible" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path className="m-arrow__stem" d="M1 6h8" />
+    <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
+  </svg>
+);
+
+const Dot = () => <span className="text-coral">.</span>;
+
+const PLAY = "Play today's puzzles";
 
 export default function Home() {
+  const countries = countryPages().slice(0, 4);
   return (
-    <div className="font-sans flex min-h-svh flex-col bg-land text-ink">
+    <>
+      {/* Plain links on purpose (not imports): React removes them with the page, so the kit's CSS never reaches the games. */}
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      <link rel="stylesheet" href="/assets/motion/motion.css" />
+      {/* eslint-disable-next-line @next/next/no-css-tags */}
+      <link rel="stylesheet" href="/assets/moments/liquid-type/moment.css" />
+      <style dangerouslySetInnerHTML={{ __html: PAGE_CSS }} />
+      {/* The hero's words wait for motion.js instead of flashing; after 700 ms they show anyway.
+          mo-js lets the moment's CSS wait for its script, mo-safe (2.5 s) shows everything. */}
+      <script
+        dangerouslySetInnerHTML={{
+          __html:
+            "var d=document.documentElement;d.classList.add('m-enter','mo-js');" +
+            "setTimeout(function(){d.classList.add('m-enter-done')},700);setTimeout(function(){d.classList.add('mo-safe')},2500)",
+        }}
+      />
       <JsonLd data={siteJsonLd(SITE_DESCRIPTION)} />
-      <div className="mx-auto flex w-full max-w-[760px] flex-1 flex-col px-5 pt-6 pb-10 sm:px-8 sm:pt-8 lg:pb-7">
-        <header className="flex items-center justify-between">
-          <span className="font-display flex items-center gap-2 text-lg font-semibold tracking-[-0.02em]">
+
+      <header className="nav fixed inset-x-0 top-0 z-10 h-14 border-b border-line bg-land lg:h-[72px]">
+        <div className={`${WRAP} flex h-full items-center gap-6`}>
+          <a
+            className="sr-only z-20 rounded-full bg-card px-4 py-2 font-semibold focus:not-sr-only focus:absolute focus:top-2"
+            href="#top"
+          >
+            Skip to content
+          </a>
+          <a className="font-display flex items-center gap-2 text-xl font-semibold tracking-[-0.02em]" href="#top">
             <HomePeeker />
             <span>
               {SITE_NAME}
-              <span className="text-coral">.</span>
+              <Dot />
             </span>
-          </span>
-          <span className="flex items-center gap-3">
-            <TodayDate />
+          </a>
+          <nav className="mx-auto hidden h-full items-center gap-1 lg:flex" aria-label="Main">
+            {[
+              ["#slice", "Slice"],
+              ["#downstream", "Downstream"],
+              ["/countries/", "Countries"],
+              ["#questions", "Questions"],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="nav__link rounded-full px-3 py-2 text-[15px] font-medium text-ink-soft hover:text-ink">
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 lg:ml-0">
             <ThemeToggle />
-          </span>
-        </header>
-
-        <section className="mt-[8svh] lg:mt-[5svh]">
-          <h1 className="font-display max-w-[13ch] lg:max-w-[19ch] text-[clamp(44px,7.4vw,72px)] leading-[0.95] font-semibold tracking-[-0.045em] text-balance">
-            {/* The coral punctuation that ends every headline: here the question mark. */}
-            Your daily dose of &ldquo;wait, really<span className="text-coral">?</span>&rdquo;
-          </h1>
-          <p className="mt-5 max-w-[48ch] text-lg leading-snug text-ink-soft">
-            Quick puzzles that are easy to start and hard to put down. A new one in every game each day, the same for everyone, so you can
-            compare with friends. Free, and no sign-up.
-          </p>
-        </section>
-
-        <section className="mt-10" aria-labelledby="games">
-          <div className="flex items-center justify-between gap-3">
-            <h2 id="games" className="font-display text-[22px] font-semibold tracking-[-0.02em]">
-              Today&apos;s puzzles
-            </h2>
-            <TodayProgress />
+            <a className={`${PRIMARY} max-sm:hidden lg:h-11 lg:text-[15px]`} href="/slice/">
+              {PLAY}
+            </a>
           </div>
-          <ul className="mt-4 grid grid-cols-1 gap-3">
-            <li>
-              <Link
-                href="/slice/"
-                className="home-card home-card-slice group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:gap-5 rounded-[28px] bg-card p-5 shadow-card transition-all duration-175 ease-out hover:-translate-y-0.5 hover:shadow-[0_24px_60px_-20px_rgb(18_26_43/0.32),0_3px_10px_-4px_rgb(18_26_43/0.12)] sm:p-7"
-              >
-                <span>
-                  <span className="font-display block text-[34px] leading-none font-semibold tracking-[-0.035em]">
-                    Slice<span className="text-coral">.</span>
-                  </span>
-                  <span className="mt-2 block text-[17px] leading-snug text-ink-soft">
-                    Draw one straight line across a real country to split its population in half. Easy, until you see where everyone lives.
-                  </span>
-                  <span className="mt-4 block">
-                    <SliceStatus />
-                  </span>
+        </div>
+      </header>
+
+      <main id="top">
+        {/* 1. TODAY: the hero, centred. The date, the headline (the dealt moment: it ripples under a
+            mouse pointer), the line and the button, then the Peeker on its horizon over today's games. */}
+        <section
+          className="hero relative pt-24 pb-10 sm:pt-28 lg:pt-32 lg:pb-12"
+          data-enter
+          aria-labelledby="hero-h"
+        >
+          <div className={WRAP}>
+            <div className="hero-text flex flex-col items-center text-center">
+              {/* The Peeker looks over today's date at the page, its eyes following the mouse. */}
+              <div className="flex flex-col items-center">
+                <span className="relative z-0 -mb-[21px] block" aria-hidden="true">
+                  <HomePeeker size="size-14" horizon={false} />
                 </span>
-                <MiniSlice />
-              </Link>
-              <SliceYesterday />
-            </li>
-            <li>
-              <Link
-                href="/downstream/"
-                className="home-card home-card-downstream group grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 sm:gap-5 rounded-[28px] bg-card p-5 shadow-card transition-all duration-175 ease-out hover:-translate-y-0.5 hover:shadow-[0_24px_60px_-20px_rgb(18_26_43/0.32),0_3px_10px_-4px_rgb(18_26_43/0.12)] sm:p-7"
-              >
-                <span>
-                  <span className="font-display block text-[34px] leading-none font-semibold tracking-[-0.035em]">
-                    Downstream<span className="text-coral">.</span>
-                  </span>
-                  <span className="mt-2 block text-[17px] leading-snug text-ink-soft">
-                    A raindrop lands somewhere on Earth. Guess which sea it ends up in. It&apos;s not always the nearest one.
-                  </span>
-                  <span className="mt-4 block">
-                    <DownstreamStatus />
-                  </span>
-                </span>
-                <MiniMap />
-              </Link>
-              <DownstreamYesterday />
-            </li>
-            <ComingSoon number={3} line="Still an idea on a napkin." />
-          </ul>
+                <div className="relative z-10 flex min-h-8 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-line bg-card px-4 py-1.5">
+                  <TodayDate />
+                  <TodayProgress />
+                </div>
+              </div>
+              <div data-moment="liquid-type" className="mt-5 lg:mt-6">
+                <h1 id="hero-h" className="mo-lt__type font-display font-medium text-balance">
+                  Free daily geography puzzles<Dot />
+                </h1>
+              </div>
+              <p className={`${LEAD} mt-4 max-w-[46ch] lg:mt-5`}>
+                A new puzzle in each game at midnight, the same for everyone. 2 to 5 minutes a game, no sign-up.
+              </p>
+              <div className="mt-6 w-full sm:w-auto lg:mt-7">
+                <a className={PRIMARY} href="/slice/">
+                  {PLAY}
+                  {ARROW}
+                </a>
+              </div>
+
+              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:gap-6" data-enter-media>
+                <GameTile
+                  href="/slice/"
+                  name="Slice"
+                  image="/home/slice-tile.webp"
+                  alt="A Slice board: Australia cut in two, most of its population on the south-east piece"
+                  ground="bg-mat"
+                  status={<SliceStatus />}
+                  peek="home-card-slice"
+                />
+                <GameTile
+                  href="/downstream/"
+                  name="Downstream"
+                  image="/home/downstream-tile.webp"
+                  alt="A Downstream map: rain in eastern Australia flows 2,039 km to the Great Australian Bight"
+                  ground="bg-sea"
+                  status={<DownstreamStatus />}
+                  peek="home-card-downstream"
+                />
+              </ul>
+            </div>
+          </div>
         </section>
 
-        <p className="mt-8 max-w-[52ch] leading-relaxed text-ink-soft">
-          More games are on the way, one at a time and only once they&apos;re fun. Bookmark this page and check back.
-        </p>
+        {/* 2. SLICE: a heading row, then the game on a laptop and a phone, side by side. */}
+        <GameSection
+          id="slice"
+          name="Slice"
+          tagline="One line through a real country."
+          lead="Cut it so each side holds half the population. People crowd along coasts and rivers, so the cut you'd make by eye is often far off."
+          facts={[
+            ["Each day", "4 countries"],
+            ["Each country", "2 tries"],
+            ["Best day", "400 points"],
+          ]}
+          href="/slice/"
+          yesterday={<SliceYesterday />}
+          ground="bg-mat"
+          desktop="/home/slice-desktop.webp"
+          phone="/home/slice-phone.webp"
+          label="Slice on a laptop and a phone: Australia split by population, with a perfect cut shown"
+        />
 
-        <SiteFooter className="mt-auto pt-8" note="New puzzles every midnight, your time." />
-      </div>
-    </div>
+        {/* 3. DOWNSTREAM: the same layout as Slice. */}
+        <GameSection
+          id="downstream"
+          name="Downstream"
+          tagline="Where does the rain end up?"
+          lead="Watch the water flow and call the sea as early as you dare. The nearest sea is often the wrong answer."
+          facts={[
+            ["Each day", "5 drops"],
+            ["Each drop", "4 seas"],
+            ["Best day", "20 points"],
+          ]}
+          href="/downstream/"
+          yesterday={<DownstreamYesterday />}
+          ground="bg-sea"
+          desktop="/home/downstream-desktop.webp"
+          phone="/home/downstream-phone.webp"
+          label="Downstream on a laptop and a phone: a raindrop's route across eastern Australia to the Great Australian Bight"
+        />
+
+        {/* 4. QUESTIONS: centred, every answer open. */}
+        <section className={SECTION} id="questions" aria-labelledby="questions-h">
+          <div className={`${WRAP} flex flex-col items-center`}>
+            <h2 id="questions-h" className={`${H2} text-center`}>
+              Questions
+            </h2>
+            <p className={`${LEAD} mt-4 text-center`}>
+              Something else?{" "}
+              <a className={LINK} href="/contact/">
+                Write to us
+              </a>
+            </p>
+            <dl className="mt-6 w-full max-w-[760px] sm:mt-10 lg:mt-12">
+              {[
+                ["When do new puzzles come out?", "At midnight where you are. Everyone gets the same puzzle, so you can compare scores."],
+                ["Does it cost anything?", "No. Both games are free and need no account."],
+                ["How does the streak work?", "Finish either game to count the day. Every 7 days played earns a freeze, up to 2, which covers a missed day."],
+                ["Missed yesterday?", "Yesterday's puzzle stays open for one more day. Playing it late doesn't change your streak."],
+                ["Do I need an app?", "No. Both games run in the browser on a phone, a tablet or a computer."],
+              ].map(([q, a], i) => (
+                <div key={q} className={`border-b border-line py-3.5 first:pt-0 sm:py-7 lg:py-5 ${i === 4 ? "sm:[@media(max-height:820px)]:hidden" : ""}`}>
+                  <dt className="text-lg font-semibold lg:text-xl">{q}</dt>
+                  <dd className="mt-2 text-base leading-relaxed text-ink-soft lg:text-lg">{a}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+      </main>
+
+      {/* 5. THE CLOSE AND THE FOOTER, one screen on a dark ground; the close centred. */}
+      <footer
+        className="closing relative bg-[var(--inv-bg)] pt-16 pb-10 text-[var(--inv-ink)] sm:pt-20 lg:pt-24 lg:pb-12"
+        id="contact"
+        aria-labelledby="close-h"
+      >
+        <div className={WRAP}>
+          {/* Row 1: the close, the call to play and the name set large. */}
+          <div className="closing__cta flex flex-col items-center text-center">
+            <h2 id="close-h" className={H2}>
+              Today&apos;s puzzles are ready
+            </h2>
+            <p className="mt-4 text-lg text-[var(--inv-muted)] lg:text-xl">New ones every midnight, your time.</p>
+            <div className="mt-7 w-full sm:w-auto">
+              <a className={PRIMARY} href="/slice/">
+                {PLAY}
+                {ARROW}
+              </a>
+            </div>
+            <p
+              className="font-display mt-10 mb-8 text-[clamp(72px,22vw,240px)] leading-[0.86] font-medium tracking-[-0.05em] sm:mt-14 sm:mb-10 sm:text-[clamp(96px,14vw,240px)] lg:text-[clamp(120px,15vw,240px)]"
+              aria-hidden="true"
+            >
+              {SITE_NAME}
+              <span className="text-coral">.</span>
+            </p>
+          </div>
+          {/* Row 2: the links and the legal line, on the same twelve columns. */}
+          <div className="closing__links border-t border-[var(--inv-line)] pt-6 text-[15px] lg:pt-8">
+            <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-12 lg:gap-x-6">
+              <p className="text-[var(--inv-muted)] max-lg:hidden lg:col-span-4">Small daily geography puzzles, free to play.</p>
+              <FooterCol title="Games" links={[["/slice/", "Slice"], ["/downstream/", "Downstream"]]} />
+              <FooterCol title="Countries" links={[...countries.slice(0, 3).map((c) => [c.path, c.country.name] as [string, string]), ["/countries/", "All countries"]]} />
+              <FooterCol title="Pondo" links={[["/about/", "About"], ["/contact/", "Contact"], ["/privacy/", "Privacy"]]} />
+              <div className="flex flex-col gap-3 lg:col-span-2">
+                <h3 className="text-sm text-[var(--inv-muted)]">Support</h3>
+                <SupportLink location="footer" />
+              </div>
+            </div>
+            <div className="mt-6 grid gap-2 text-sm text-[var(--inv-muted)] lg:mt-8 lg:grid-cols-12 lg:gap-6">
+              <span className="lg:col-span-4">&copy; 2026 {SITE_NAME}</span>
+              <a className="underline-offset-4 hover:text-[var(--inv-ink)] hover:underline lg:col-span-8" href="/about/#credits">
+                Map data: OpenStreetMap, OpenFreeMap. Population data: GHSL.
+              </a>
+            </div>
+          </div>
+        </div>
+      </footer>
+
+      <script type="module" src="/assets/motion/motion.js" async />
+      <script type="module" src="/assets/moments/moments.js" async />
+    </>
   );
 }
 
-function ComingSoon({ number, line }: { number: number; line: string }) {
+/** One of today's games: its picture, its name and line, and today's status. A linked card (it lifts on hover). */
+function GameTile(props: { href: string; name: string; image: string; alt: string; ground: string; status: React.ReactNode; peek: string }) {
   return (
-    <li className="flex items-center gap-5 rounded-[28px] border-2 border-dashed border-ink/12 px-5 py-4 sm:px-7">
-      <span className="font-display text-[28px] leading-none font-semibold tracking-[-0.03em] whitespace-nowrap text-ink/25">No. {number}</span>
-      <span className="text-[15px] text-ink-faint">{line}</span>
+    <li>
+      <a href={props.href} className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card`}>
+        <span className={`m-zoom relative block aspect-[4/3] ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img className="absolute inset-0 size-full object-cover" src={props.image} alt={props.alt} width={960} height={720} fetchPriority="high" />
+        </span>
+        <span className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+          <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] sm:text-2xl">
+            {props.name}
+            <Dot />
+          </span>
+          {props.status}
+        </span>
+      </a>
     </li>
   );
 }
 
-/**
- * A tiny hand-drawn Downstream map: land, the coast, a river, and a coral
- * raindrop running from its pin down the route to the sea (still under reduced motion).
- */
-function MiniMap() {
-  const route = "M34 82 C 46 74, 44 60, 58 54 S 82 44, 92 34 S 112 22, 122 20";
+/** Three short facts in a row. */
+function Facts({ items }: { items: [string, string][] }) {
   return (
-    <svg viewBox="0 0 150 104" className="w-[112px] shrink-0 overflow-visible sm:w-[150px]" aria-hidden="true">
-      <rect width="150" height="104" rx="18" fill="var(--color-sea)" />
-      <path d="M0 40 C 30 36, 52 46, 78 34 S 112 16, 130 22 S 150 30, 150 30 V104 H0 Z" fill="var(--color-land)" />
-      <path d="M0 40 C 30 36, 52 46, 78 34 S 112 16, 130 22 S 150 30, 150 30" fill="none" stroke="var(--color-coast)" strokeWidth="1.2" />
-      <path d="M20 96 C 30 88, 40 80, 46 72 M70 96 C 66 84, 62 70, 58 54" fill="none" stroke="var(--color-river)" strokeWidth="1.4" strokeLinecap="round" />
-      <path d={route} fill="none" stroke="var(--color-drop)" strokeWidth="3.2" strokeLinecap="round" className="mini-route" pathLength={1} />
-      <circle cx="122" cy="20" r="4.5" fill="#fff" stroke="var(--color-drop)" strokeWidth="2" />
-      <circle cx="34" cy="82" r="4" fill="#fff" stroke="var(--color-coral)" strokeWidth="2" />
-      <circle r="5.5" fill="var(--color-coral)" stroke="#fff" strokeWidth="2" className="mini-drop" style={{ offsetPath: `path("${route}")` }} />
-    </svg>
+    <dl className="grid grid-cols-3 gap-4 pt-2">
+      {items.map(([label, value]) => (
+        <div key={label} className="flex flex-col gap-1">
+          <dt className="text-sm text-ink-faint">{label}</dt>
+          <dd className="font-display text-xl font-medium tracking-[-0.02em] whitespace-nowrap lg:text-lg xl:text-2xl">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 /**
- * A tiny Slice board in the game's look: a paper slab on the sage cutting mat. A dashed
- * cut draws itself across, the slab parts along it, the crowded corner's people rise
- * as coral columns (grey on the other piece), then it all settles back and repeats.
- * Reduced motion: the finished state (pieces apart, people risen). CSS: `.mini-slice-*`.
+ * One game's screen: a heading row (the name, its line and what a day holds on the left, three
+ * facts and the way in on the right), then the game on a laptop and a phone, side by side and
+ * overlapping, in a landscape frame of the game's own colour. Every game uses the same one.
  */
-function MiniSlice() {
-  const country = "M30 30 C 48 16, 78 22, 98 18 S 128 30, 124 50 S 112 80, 90 86 S 50 92, 36 78 S 18 44, 30 30 Z";
-  // The cut runs through (20, 18) and (136, 82); each clip keeps one side of it.
-  const upper = "-10,1.4 160,95.3 160,-20 -10,-20";
-  const lower = "-10,1.4 160,95.3 160,124 -10,124";
-  const slab = (clip: string, top: string) => (
-    <g clipPath={`url(#${clip})`}>
-      <path d={country} transform="translate(0 4)" fill="var(--color-slab-side)" />
-      <path d={country} fill={top} stroke="rgb(18 26 43 / 0.25)" strokeWidth="0.8" className={clip === "mini-slice-a" ? "mini-slice-tint" : undefined} />
-    </g>
-  );
-  // [x, base y, height]: the crowded corner on the counted piece, a few people elsewhere.
-  const crowd: [number, number, number][] = [
-    [101, 36, 15],
-    [109, 42, 11],
-    [93, 31, 8],
-    [115, 50, 7],
-    [100, 46, 5],
-    [87, 38, 4],
-  ];
-  const sparse: [number, number, number][] = [
-    [58, 64, 4],
-    [74, 76, 3],
-    [48, 52, 3],
-  ];
-  const columns = (list: [number, number, number][], fill: string) =>
-    list.map(([x, y, h], i) => (
-      <rect key={i} x={x - 2} y={y - h} width="4" height={h} rx="0.8" fill={fill} className="mini-slice-rise" style={{ animationDelay: `${i * 70}ms` }} />
-    ));
+function GameSection(props: {
+  id: string;
+  name: string;
+  tagline: string;
+  lead: string;
+  facts: [string, string][];
+  href: string;
+  yesterday: React.ReactNode;
+  ground: string;
+  desktop: string;
+  phone: string;
+  label: string;
+}) {
+  const shadow = "shadow-[0_24px_60px_-24px_rgb(18_26_43/0.45)]";
   return (
-    <svg viewBox="0 0 150 104" className="w-[112px] shrink-0 overflow-visible sm:w-[150px]" aria-hidden="true">
-      <defs>
-        <clipPath id="mini-slice-a">
-          <polygon points={upper} />
-        </clipPath>
-        <clipPath id="mini-slice-b">
-          <polygon points={lower} />
-        </clipPath>
-        <mask id="mini-slice-cut">
-          <path d="M16 15.8 L140 84.2" stroke="#fff" strokeWidth="8" pathLength={1} className="mini-slice-draw" />
-        </mask>
-        <pattern id="mini-slice-grid" width="15" height="15" patternUnits="userSpaceOnUse">
-          <path d="M15 0H0V15" fill="none" stroke="#fff" strokeOpacity="0.3" strokeWidth="0.8" />
-        </pattern>
-      </defs>
-      <rect width="150" height="104" rx="18" fill="var(--color-mat)" />
-      <rect width="150" height="104" rx="18" fill="url(#mini-slice-grid)" />
-      <g className="mini-slice-b">
-        {slab("mini-slice-b", "var(--color-slab)")}
-        {columns(sparse, "var(--color-people-other)")}
-      </g>
-      <g className="mini-slice-a">
-        {slab("mini-slice-a", "var(--color-slab)")}
-        {columns(crowd, "var(--color-coral)")}
-      </g>
-      <g className="mini-slice-whole">
-        <path d={country} transform="translate(0 4)" fill="var(--color-slab-side)" />
-        <path d={country} fill="var(--color-slab)" stroke="rgb(18 26 43 / 0.25)" strokeWidth="0.8" />
-      </g>
-      <path
-        d="M16 15.8 L140 84.2"
-        stroke="var(--color-coral)"
-        strokeWidth="2.6"
-        strokeDasharray="5 3.5"
-        strokeLinecap="round"
-        mask="url(#mini-slice-cut)"
-        className="mini-slice-line"
-      />
-    </svg>
+    <section className={SECTION} id={props.id} aria-labelledby={`${props.id}-h`}>
+      <div className={`${WRAP} flex flex-col gap-8 lg:gap-12`}>
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          <div className="flex flex-col gap-5 lg:col-span-7">
+            <h2 id={`${props.id}-h`} className={H2}>
+              {props.name}
+              <Dot /> <span className="text-ink-faint">{props.tagline}</span>
+            </h2>
+            <p className={`${LEAD} max-w-[52ch]`}>{props.lead}</p>
+          </div>
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            <Facts items={props.facts} />
+            <div className="flex flex-col items-start gap-1">
+              <a className={LINK} href={props.href}>
+                Play {props.name}
+                {ARROW}
+              </a>
+              {props.yesterday}
+            </div>
+          </div>
+        </div>
+        <div
+          className={`${FRAME} ${props.ground} flex aspect-[4/3] items-center justify-center px-[4%] sm:aspect-[16/10] lg:aspect-[2/1]`}
+          role="img"
+          aria-label={props.label}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={props.desktop}
+            alt=""
+            width={1600}
+            height={1000}
+            loading="lazy"
+            className={`aspect-[16/10] shrink-0 rounded-xl object-cover ring-1 ring-ink/10 max-sm:h-auto max-sm:w-[70%] sm:h-[78%] sm:w-auto lg:h-[82%] ${shadow}`}
+          />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={props.phone}
+            alt=""
+            width={600}
+            height={1298}
+            loading="lazy"
+            className={`relative -ml-[6%] aspect-[600/1298] h-[78%] w-auto shrink-0 rounded-[22px] border-[5px] border-[#121a2b] object-cover sm:h-[86%] lg:h-[90%] ${shadow}`}
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function FooterCol({ title, links }: { title: string; links: [string, string][] }) {
+  return (
+    <div className="flex flex-col gap-3 lg:col-span-2">
+      <h3 className="text-sm text-[var(--inv-muted)]">{title}</h3>
+      <ul className="flex flex-col gap-2">
+        {links.map(([href, label]) => (
+          <li key={href}>
+            <a className="underline-offset-4 hover:underline" href={href}>
+              {label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

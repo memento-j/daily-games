@@ -165,194 +165,6 @@ button:not(:disabled),
 }
 
 
-/* Homepage mini map: the route draws itself in and the coral raindrop runs it to
-   the sea, repeating gently. With reduced motion both rest at the finished state. */
-.mini-route {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: mini-route 5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-.mini-drop {
-  offset-rotate: 0deg;
-  animation: mini-drop 5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-@keyframes mini-route {
-  0%,
-  8% {
-    stroke-dashoffset: 1;
-  }
-  70%,
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes mini-drop {
-  0%,
-  8% {
-    offset-distance: 0%;
-    opacity: 1;
-  }
-  70% {
-    offset-distance: 100%;
-    opacity: 1;
-  }
-  88%,
-  100% {
-    offset-distance: 100%;
-    opacity: 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mini-route {
-    animation: none;
-    stroke-dashoffset: 0;
-  }
-  .mini-drop {
-    animation: none;
-    offset-distance: 100%;
-  }
-}
-
-/* Homepage Slice board (MiniSlice in app/page.tsx), one 6 s loop: the dashed cut draws
-   itself across, the slab parts along it and the counted piece blushes coral, the
-   people rise, a hold, then everything settles back. Reduced motion: the finished
-   state (pieces apart, people risen, no line). */
-.mini-slice-draw {
-  stroke-dasharray: 1;
-  stroke-dashoffset: 1;
-  animation: mini-slice-draw 6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
-}
-.mini-slice-line {
-  animation: mini-slice-line 6s linear infinite;
-}
-.mini-slice-a,
-.mini-slice-b {
-  animation: mini-slice-a 6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
-}
-.mini-slice-b {
-  animation-name: mini-slice-b;
-}
-.mini-slice-tint {
-  animation: mini-slice-tint 6s ease-out infinite;
-}
-.mini-slice-rise {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: mini-slice-rise 6s cubic-bezier(0.22, 1, 0.36, 1) infinite both; /* both: flat during the stagger delay too */
-}
-/* An uncut copy of the slab under the two halves hides the hairline where they meet,
-   until the cut parts them. */
-.mini-slice-whole {
-  animation: mini-slice-whole 6s linear infinite;
-}
-@keyframes mini-slice-whole {
-  0%,
-  38%,
-  97%,
-  100% {
-    opacity: 1;
-  }
-  40%,
-  95% {
-    opacity: 0;
-  }
-}
-@keyframes mini-slice-draw {
-  0%,
-  8% {
-    stroke-dashoffset: 1;
-  }
-  34%,
-  100% {
-    stroke-dashoffset: 0;
-  }
-}
-@keyframes mini-slice-line {
-  0%,
-  38% {
-    opacity: 1;
-  }
-  46%,
-  100% {
-    opacity: 0; /* back to 1 only as the loop restarts, when the cut is undrawn again */
-  }
-}
-/* The cut's normal is (-0.48, 0.88): the upper piece moves against it, the lower along it. */
-@keyframes mini-slice-a {
-  0%,
-  38%,
-  97%,
-  100% {
-    transform: translate(0, 0);
-  }
-  48%,
-  88% {
-    transform: translate(1.9px, -3.5px);
-  }
-}
-@keyframes mini-slice-b {
-  0%,
-  38%,
-  97%,
-  100% {
-    transform: translate(0, 0);
-  }
-  48%,
-  88% {
-    transform: translate(-1.9px, 3.5px);
-  }
-}
-@keyframes mini-slice-tint {
-  0%,
-  40%,
-  96%,
-  100% {
-    fill: var(--color-slab);
-  }
-  50%,
-  88% {
-    fill: var(--color-slab-counted);
-  }
-}
-@keyframes mini-slice-rise {
-  0%,
-  48% {
-    transform: scaleY(0);
-  }
-  64%,
-  88% {
-    transform: scaleY(1);
-  }
-  96%,
-  100% {
-    transform: scaleY(0);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .mini-slice-draw,
-  .mini-slice-line,
-  .mini-slice-whole,
-  .mini-slice-tint,
-  .mini-slice-rise {
-    animation: none;
-  }
-  .mini-slice-line,
-  .mini-slice-whole {
-    opacity: 0;
-  }
-  .mini-slice-tint {
-    fill: var(--color-slab-counted);
-  }
-  .mini-slice-a {
-    animation: none;
-    transform: translate(1.9px, -3.5px);
-  }
-  .mini-slice-b {
-    animation: none;
-    transform: translate(-1.9px, 3.5px);
-  }
-}
-
 /* The 404 page (app/NotFoundScene.tsx): the two 4s rise over the horizon, then the
    Peeker pops up between them with a little settle, glances at each 4, looks at you,
    and blinks now and then. Pixel values are in the drawing's own units (an SVG
@@ -773,14 +585,10 @@ button:not(:disabled),
    pointer is over (the Downstream card sits lower, so a touch further down); pure CSS,
    the page knows the hovered card through :has. Once both games are done today it hops
    once and a few dots burst around it. Reduced motion: no hop, no burst, no glance. */
-.home-pupils {
-  transition: translate 320ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-:root:has(.home-card-slice:hover) .home-pupils {
-  translate: 0.9px 1.8px;
-}
-:root:has(.home-card-downstream:hover) .home-pupils {
-  translate: 0.5px 2.4px;
+/* The homepage Peekers' pupils follow the mouse (HomePeeker sets --peek-x / --peek-y). */
+.peeker-follow {
+  translate: var(--peek-x, 0) var(--peek-y, 0);
+  transition: translate 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-peeker.is-happy .home-peeker-body {
   animation: home-hop 700ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
@@ -817,7 +625,7 @@ button:not(:disabled),
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .home-pupils,
+  .peeker-follow,
   .home-peeker.is-happy .home-peeker-body,
   .home-burst {
     animation: none;

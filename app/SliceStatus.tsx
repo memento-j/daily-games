@@ -38,8 +38,11 @@ export default function SliceStatus() {
       {streak && streak.current > 0 && !streak.playedToday ? (
         <span className="font-semibold text-coral-deep">Keep your {streak.current}-day streak going</span>
       ) : (
-        // One unbreakable group, so a narrow card never leaves a stray dot at a line end.
-        <span className="whitespace-nowrap">4 countries · 2 to 5 minutes</span>
+        // One unbreakable group, so a narrow card never leaves a stray dot at a line end;
+        // the homepage's phone tiles (two side by side) have room for the count only.
+        <span className="whitespace-nowrap">
+          4 countries<span className="max-sm:hidden"> · 2 to 5 minutes</span>
+        </span>
       )}
       <span className="flex items-center gap-1 font-semibold text-coral-deep">
         Play
