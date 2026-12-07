@@ -4,7 +4,8 @@
 // frosted capsule. On a desktop a dark pill glides under the hovered link, or the link of the
 // section in view (scrollspy); once the page scrolls the capsule firms up, gains a shadow and
 // narrows as "Pondo." folds into the Peeker. Phones get the Peeker, the name, the theme
-// toggle and Play. The skip link comes first. Reduced motion: nothing glides (globals.css,
+// toggle and Play. A clicked link keeps the pill while the page glides to its section. The
+// skip link comes first. Reduced motion: nothing glides (globals.css,
 // "homepage nav").
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -94,9 +95,9 @@ function useIndicator(target: Section | null) {
   return { row, box };
 }
 
-function Brand({ folded = false, className = "" }: { folded?: boolean; className?: string }) {
+function Brand({ folded = false, className = "", onClick }: { folded?: boolean; className?: string; onClick?: () => void }) {
   return (
-    <a className={`font-display flex items-center gap-2 text-xl font-semibold tracking-[-0.02em] ${className}`} href="#top" aria-label={`${SITE_NAME}, back to the top`}>
+    <a className={`font-display flex items-center gap-2 text-xl font-semibold tracking-[-0.02em] ${className}`} href="#top" aria-label={`${SITE_NAME}, back to the top`} onClick={onClick}>
       <HomePeeker />
       <span
         className={`nav-fold grid transition-[grid-template-columns,opacity] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${folded ? "grid-cols-[0fr] opacity-0" : "grid-cols-[1fr] opacity-100"}`}
@@ -110,10 +111,37 @@ function Brand({ folded = false, className = "" }: { folded?: boolean; className
   );
 }
 
+/**
+ * The link just clicked ("top" for the name, which shows no pill), held while the page glides to its section. Without it the pill
+ * followed the scrollspy and stopped at every section the glide passed. Released as soon as
+ * the visitor scrolls the page themselves (wheel, touch, keys), when the scrollspy takes over.
+ */
+function useClicked() {
+  const [clicked, setClicked] = useState<Section | "top" | null>(null);
+  useEffect(() => {
+    if (!clicked) return;
+    const release = () => setClicked(null);
+    const onKey = (e: KeyboardEvent) => {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(e.key)) release();
+    };
+    window.addEventListener("wheel", release, { passive: true });
+    window.addEventListener("touchmove", release, { passive: true });
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("wheel", release);
+      window.removeEventListener("touchmove", release);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [clicked]);
+  return [clicked, setClicked] as const;
+}
+
 export default function HomeNav() {
   const scroll = useScrollState();
   const [hover, setHover] = useState<Section | null>(null);
-  const target = hover ?? scroll.active;
+  const [clicked, setClicked] = useClicked();
+  const current = clicked === "top" ? null : (clicked ?? scroll.active);
+  const target = hover ?? current;
   const { row, box } = useIndicator(target);
   return (
     <header className="nav pointer-events-none fixed inset-x-0 top-0 z-20 flex justify-center px-3 pt-3 lg:pt-4">
@@ -125,7 +153,7 @@ export default function HomeNav() {
             : "border-line/60 bg-card/55 shadow-[0_4px_20px_-12px_rgb(18_26_43/0.2)]"
         }`}
       >
-        <Brand folded={scroll.scrolled} className="lg:mr-3" />
+        <Brand folded={scroll.scrolled} className="lg:mr-3" onClick={() => setClicked("top")} />
         <nav className="relative hidden lg:block" aria-label="Main" onPointerLeave={() => setHover(null)}>
           <div ref={row} className="relative flex items-center">
             <span
@@ -141,7 +169,8 @@ export default function HomeNav() {
                 onPointerEnter={() => setHover(id)}
                 onFocus={() => setHover(id)}
                 onBlur={() => setHover(null)}
-                aria-current={scroll.active === id ? "true" : undefined}
+                onClick={() => setClicked(id)}
+                aria-current={current === id ? "true" : undefined}
                 className={`relative z-[1] rounded-full px-4 py-2.5 text-[15px] font-medium transition-colors duration-300 ${
                   target === id ? "text-card" : hover ? "text-ink-faint" : "text-ink-soft hover:text-ink"
                 }`}
