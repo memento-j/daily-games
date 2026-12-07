@@ -9,20 +9,19 @@ import DownstreamStatus from "./DownstreamStatus";
 import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
 import { HomePeeker, TodayProgress } from "./HomeToday";
 import SliceStatus from "./SliceStatus";
+import Reveal from "./Reveal";
 import TodayDate from "./TodayDate";
 
-// The homepage: a stack of screens (the taste-skill's layout rules, built in Tailwind).
-//   1. Today's games: a tile per game with today's status, so a new game is one more tile.
-//   2. Slice and 3. Downstream: one screen each, the game on a laptop and a phone.
-//   4. A statement: the dealt "moment", a headline that ripples under the pointer.
-//   5. The country pages. 6. Questions. 7. The closing footer.
+// The homepage (redesigned 2026-12-06 with the taste-skill's layout rules, in Tailwind):
+//   1. Today's games: the headline, then a tile per game with today's status, so a new
+//      game is one more tile. 2. Slice and 3. Downstream: the game on a laptop and a phone.
+//   4. Questions. 5. The closing footer.
 //
-// From the taste-skill kit (public/assets, copied unedited) only two pieces load, both
-// on this page alone: the motion layer (assets/motion: the hero's entrance, buttons that
-// step and press, cards that lift, photographs that zoom; it acts on the class names
-// .btn, .card, .m-zoom and data-enter) and the moment (assets/moments, liquid-type).
-// Their stylesheets are plain <link>s in the page, which React removes with it. Links
-// off this page are plain <a>s (full page loads), so the kit's scripts stay here too.
+// Motion (CSS in globals.css, "homepage motion"): the hero arrives once on load
+// (.home-rise, the headline word by word), blocks below it ease in as they scroll into
+// view (Reveal), cards lift and their pictures zoom under the pointer, the phones float
+// and the Peeker blinks and follows the mouse. None of it touches the page before React
+// has loaded it, and reduced motion turns it all off.
 
 export const metadata: Metadata = {
   ...pageMetadata({
@@ -35,19 +34,14 @@ export const metadata: Metadata = {
   other: { "site-kind": "gaming", "page-type": "software" },
 };
 
-// The few variables the motion layer reads, in Pondo's colours (they follow dark mode),
-// and the closing footer's own dark ground.
+// The button's coral (a shade darker in dark mode, so white text on it stays 4.5:1) and
+// the closing footer's own dark ground.
 const PAGE_CSS = `
 :root {
-  --bg: var(--color-land); --ink: var(--color-ink); --card: var(--color-card);
-  --action: var(--color-coral-strong); --action-ink: #fff;
-  --line-strong: color-mix(in oklab, var(--color-ink) 22%, transparent);
-  --r-btn: 999px; --ease: cubic-bezier(.2, .8, .2, 1);
+  --action: var(--color-coral-strong);
   --inv-bg: #121a2b; --inv-ink: #eef0ec; --inv-muted: #a3aab6; --inv-line: rgb(238 240 236 / .14);
 }
 :root[data-theme="dark"] { --action: #cf3640; --inv-bg: #090d12; }
-html { scroll-padding-top: 0; }
-.hero .mo-lt__type { font-size: clamp(44px, 6.4vw, 104px); line-height: 1; letter-spacing: -0.045em; max-width: 13ch; margin-inline: auto; }
 `;
 
 // One column for every section: 1280 wide, 80 px in from the edges on a desktop
@@ -59,12 +53,12 @@ const SECTION = "relative py-14 sm:py-16 lg:py-20";
 const H2 = "font-display text-[clamp(30px,1.72vw+23.3px,48px)] leading-[1.08] font-medium tracking-[-0.035em] text-balance";
 const LEAD = "text-lg leading-relaxed text-ink-soft lg:text-xl";
 const PRIMARY =
-  "btn btn--primary inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[var(--action)] px-6 text-base font-semibold whitespace-nowrap text-white max-sm:w-full";
-const LINK = "link inline-flex min-h-11 items-center gap-1.5 font-semibold text-ink underline decoration-ink/25 underline-offset-4";
+  "btn group inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[var(--action)] px-6 text-base font-semibold whitespace-nowrap text-white shadow-[0_10px_24px_-12px_rgb(192_48_58/0.7)] transition-[translate,scale,filter,box-shadow] duration-200 ease-out hover:-translate-y-0.5 hover:brightness-110 hover:shadow-[0_16px_30px_-12px_rgb(192_48_58/0.75)] active:translate-y-0 active:scale-[0.97] max-sm:w-full";
+const LINK = "link group inline-flex min-h-11 items-center gap-1.5 font-semibold text-ink underline decoration-ink/25 underline-offset-4 transition-[text-decoration-color] hover:decoration-ink";
 const FRAME = "relative min-h-0 overflow-hidden rounded-[24px]";
 
 const ARROW = (
-  <svg className="m-arrow size-3 overflow-visible" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg className="size-3 overflow-visible transition-[translate] duration-200 ease-out group-hover:translate-x-1" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path className="m-arrow__stem" d="M1 6h8" />
     <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
   </svg>
@@ -78,21 +72,7 @@ export default function Home() {
   const countries = countryPages().slice(0, 4);
   return (
     <>
-      {/* Plain links on purpose (not imports): React removes them with the page, so the kit's CSS never reaches the games. */}
-      {/* eslint-disable-next-line @next/next/no-css-tags */}
-      <link rel="stylesheet" href="/assets/motion/motion.css" />
-      {/* eslint-disable-next-line @next/next/no-css-tags */}
-      <link rel="stylesheet" href="/assets/moments/liquid-type/moment.css" />
       <style dangerouslySetInnerHTML={{ __html: PAGE_CSS }} />
-      {/* The hero's words wait for motion.js instead of flashing; after 700 ms they show anyway.
-          mo-js lets the moment's CSS wait for its script, mo-safe (2.5 s) shows everything. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            "var d=document.documentElement;d.classList.add('m-enter','mo-js');" +
-            "setTimeout(function(){d.classList.add('m-enter-done')},700);setTimeout(function(){d.classList.add('mo-safe')},2500)",
-        }}
-      />
       <JsonLd data={siteJsonLd(SITE_DESCRIPTION)} />
 
       <header className="nav fixed inset-x-0 top-0 z-10 h-14 border-b border-line bg-land lg:h-[72px]">
@@ -132,17 +112,13 @@ export default function Home() {
       </header>
 
       <main id="top">
-        {/* 1. TODAY: the hero, centred. The date, the headline (the dealt moment: it ripples under a
-            mouse pointer), the line and the button, then the Peeker on its horizon over today's games. */}
-        <section
-          className="hero relative pt-24 pb-10 sm:pt-28 lg:pt-32 lg:pb-12"
-          data-enter
-          aria-labelledby="hero-h"
-        >
+        {/* 1. TODAY: the hero, centred: the Peeker over today's date, the headline, the line and
+            the button, then today's games. It arrives once on load, piece by piece (--d). */}
+        <section className="hero relative pt-24 pb-10 sm:pt-28 lg:pt-32 lg:pb-12" aria-labelledby="hero-h">
           <div className={WRAP}>
             <div className="hero-text flex flex-col items-center text-center">
               {/* The Peeker looks over today's date at the page, its eyes following the mouse. */}
-              <div className="flex flex-col items-center">
+              <div className="home-rise flex flex-col items-center">
                 <span className="relative z-0 -mb-[21px] block" aria-hidden="true">
                   <HomePeeker size="size-14" horizon={false} />
                 </span>
@@ -151,22 +127,33 @@ export default function Home() {
                   <TodayProgress />
                 </div>
               </div>
-              <div data-moment="liquid-type" className="mt-5 lg:mt-6">
-                <h1 id="hero-h" className="mo-lt__type font-display font-medium text-balance">
-                  Free daily geography puzzles<Dot />
-                </h1>
-              </div>
-              <p className={`${LEAD} mt-4 max-w-[46ch] lg:mt-5`}>
+              <h1
+                id="hero-h"
+                className="font-display mx-auto mt-5 max-w-[13ch] text-[clamp(44px,6.4vw,104px)] leading-none font-medium tracking-[-0.045em] text-balance lg:mt-6"
+              >
+                {["Free", "daily", "geography", "puzzles"].map((word, i) => (
+                  <span key={word}>
+                    <span className="home-word">
+                      <span style={{ "--d": `${120 + i * 70}ms` } as React.CSSProperties}>
+                        {word}
+                        {i === 3 && <Dot />}
+                      </span>
+                    </span>
+                    {i < 3 && " "}
+                  </span>
+                ))}
+              </h1>
+              <p className={`${LEAD} home-rise mt-4 max-w-[46ch] lg:mt-5`} style={{ "--d": "420ms" } as React.CSSProperties}>
                 A new puzzle in each game at midnight, the same for everyone. 2 to 5 minutes a game, no sign-up.
               </p>
-              <div className="mt-6 w-full sm:w-auto lg:mt-7">
+              <div className="home-rise mt-6 w-full sm:w-auto lg:mt-7" style={{ "--d": "500ms" } as React.CSSProperties}>
                 <a className={PRIMARY} href="/slice/">
                   {PLAY}
                   {ARROW}
                 </a>
               </div>
 
-              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:gap-6" data-enter-media>
+              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:gap-6">
                 <GameTile
                   href="/slice/"
                   name="Slice"
@@ -175,6 +162,7 @@ export default function Home() {
                   ground="bg-mat"
                   status={<SliceStatus />}
                   peek="home-card-slice"
+                  delay={600}
                 />
                 <GameTile
                   href="/downstream/"
@@ -184,6 +172,7 @@ export default function Home() {
                   ground="bg-sea"
                   status={<DownstreamStatus />}
                   peek="home-card-downstream"
+                  delay={690}
                 />
               </ul>
             </div>
@@ -240,7 +229,8 @@ export default function Home() {
                 Write to us
               </a>
             </p>
-            <dl className="mt-6 w-full max-w-[760px] sm:mt-10 lg:mt-12">
+            <Reveal className="mt-6 w-full max-w-[760px] sm:mt-10 lg:mt-12">
+            <dl>
               {[
                 ["When do new puzzles come out?", "At midnight where you are. Everyone gets the same puzzle, so you can compare scores."],
                 ["Does it cost anything?", "No. Both games are free and need no account."],
@@ -248,12 +238,13 @@ export default function Home() {
                 ["Missed yesterday?", "Yesterday's puzzle stays open for one more day. Playing it late doesn't change your streak."],
                 ["Do I need an app?", "No. Both games run in the browser on a phone, a tablet or a computer."],
               ].map(([q, a], i) => (
-                <div key={q} className={`border-b border-line py-3.5 first:pt-0 sm:py-7 lg:py-5 ${i === 4 ? "sm:[@media(max-height:820px)]:hidden" : ""}`}>
+                <div key={q} style={{ "--i": i } as React.CSSProperties} className={`reveal-item border-b border-line py-3.5 first:pt-0 sm:py-7 lg:py-5 ${i === 4 ? "sm:[@media(max-height:820px)]:hidden" : ""}`}>
                   <dt className="text-lg font-semibold lg:text-xl">{q}</dt>
                   <dd className="mt-2 text-base leading-relaxed text-ink-soft lg:text-lg">{a}</dd>
                 </div>
               ))}
             </dl>
+            </Reveal>
           </div>
         </section>
       </main>
@@ -266,12 +257,15 @@ export default function Home() {
       >
         <div className={WRAP}>
           {/* Row 1: the close, the call to play and the name set large. */}
-          <div className="closing__cta flex flex-col items-center text-center">
-            <h2 id="close-h" className={H2}>
+          {/* The close eases in as it scrolls into view, then the name rises letter by letter. */}
+          <Reveal className="closing__cta flex flex-col items-center text-center">
+            <h2 id="close-h" className={`${H2} reveal-item`} style={{ "--i": 0 } as React.CSSProperties}>
               Today&apos;s puzzles are ready
             </h2>
-            <p className="mt-4 text-lg text-[var(--inv-muted)] lg:text-xl">New ones every midnight, your time.</p>
-            <div className="mt-7 w-full sm:w-auto">
+            <p className="reveal-item mt-4 text-lg text-[var(--inv-muted)] lg:text-xl" style={{ "--i": 1 } as React.CSSProperties}>
+              New ones every midnight, your time.
+            </p>
+            <div className="reveal-item mt-7 w-full sm:w-auto" style={{ "--i": 2 } as React.CSSProperties}>
               <a className={PRIMARY} href="/slice/">
                 {PLAY}
                 {ARROW}
@@ -281,10 +275,13 @@ export default function Home() {
               className="font-display mt-10 mb-8 text-[clamp(72px,22vw,240px)] leading-[0.86] font-medium tracking-[-0.05em] sm:mt-14 sm:mb-10 sm:text-[clamp(96px,14vw,240px)] lg:text-[clamp(120px,15vw,240px)]"
               aria-hidden="true"
             >
-              {SITE_NAME}
-              <span className="text-coral">.</span>
+              {[...SITE_NAME, "."].map((ch, i) => (
+                <span key={i} className={`reveal-item inline-block ${ch === "." ? "text-coral" : ""}`} style={{ "--i": 3 + i * 0.6 } as React.CSSProperties}>
+                  {ch}
+                </span>
+              ))}
             </p>
-          </div>
+          </Reveal>
           {/* Row 2: the links and the legal line, on the same twelve columns. */}
           <div className="closing__links border-t border-[var(--inv-line)] pt-6 text-[15px] lg:pt-8">
             <div className="grid grid-cols-2 gap-6 sm:grid-cols-4 lg:grid-cols-12 lg:gap-x-6">
@@ -307,20 +304,28 @@ export default function Home() {
         </div>
       </footer>
 
-      <script type="module" src="/assets/motion/motion.js" async />
-      <script type="module" src="/assets/moments/moments.js" async />
     </>
   );
 }
 
 /** One of today's games: its picture, its name and line, and today's status. A linked card (it lifts on hover). */
-function GameTile(props: { href: string; name: string; image: string; alt: string; ground: string; status: React.ReactNode; peek: string }) {
+function GameTile(props: { href: string; name: string; image: string; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
   return (
-    <li>
-      <a href={props.href} className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card`}>
-        <span className={`m-zoom relative block aspect-[4/3] ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
+    <li className="home-rise" style={{ "--d": `${props.delay}ms` } as React.CSSProperties}>
+      <a
+        href={props.href}
+        className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-card`}
+      >
+        <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img className="absolute inset-0 size-full object-cover" src={props.image} alt={props.alt} width={960} height={720} fetchPriority="high" />
+          <img
+            className="absolute inset-0 size-full object-cover transition-[scale] duration-700 ease-out group-hover:scale-[1.05]"
+            src={props.image}
+            alt={props.alt}
+            width={960}
+            height={720}
+            fetchPriority="high"
+          />
         </span>
         <span className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
           <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] sm:text-2xl">
@@ -367,18 +372,19 @@ function GameSection(props: {
   label: string;
 }) {
   const shadow = "shadow-[0_24px_60px_-24px_rgb(18_26_43/0.45)]";
+  const order = (i: number) => ({ "--i": i }) as React.CSSProperties;
   return (
     <section className={SECTION} id={props.id} aria-labelledby={`${props.id}-h`}>
       <div className={`${WRAP} flex flex-col gap-8 lg:gap-12`}>
-        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          <div className="flex flex-col gap-5 lg:col-span-7">
+        <Reveal className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          <div className="reveal-item flex flex-col gap-5 lg:col-span-7" style={order(0)}>
             <h2 id={`${props.id}-h`} className={H2}>
               {props.name}
               <Dot /> <span className="text-ink-faint">{props.tagline}</span>
             </h2>
             <p className={`${LEAD} max-w-[52ch]`}>{props.lead}</p>
           </div>
-          <div className="flex flex-col gap-4 lg:col-span-5">
+          <div className="reveal-item flex flex-col gap-4 lg:col-span-5" style={order(1)}>
             <Facts items={props.facts} />
             <div className="flex flex-col items-start gap-1">
               <a className={LINK} href={props.href}>
@@ -388,9 +394,11 @@ function GameSection(props: {
               {props.yesterday}
             </div>
           </div>
-        </div>
-        <div
-          className={`${FRAME} ${props.ground} flex aspect-[4/3] items-center justify-center px-[4%] sm:aspect-[16/10] lg:aspect-[2/1]`}
+        </Reveal>
+        {/* The frame eases in, then the laptop slides in from the left and the phone rises after it (and then floats). */}
+        <Reveal
+          className={`${FRAME} ${props.ground} reveal-item group flex aspect-[4/3] items-center justify-center px-[4%] sm:aspect-[16/10] lg:aspect-[2/1]`}
+          style={order(0)}
           role="img"
           aria-label={props.label}
         >
@@ -401,18 +409,21 @@ function GameSection(props: {
             width={1600}
             height={1000}
             loading="lazy"
-            className={`aspect-[16/10] shrink-0 rounded-xl object-cover ring-1 ring-ink/10 max-sm:h-auto max-sm:w-[70%] sm:h-[78%] sm:w-auto lg:h-[82%] ${shadow}`}
+            style={order(2)}
+            className={`reveal-item reveal-from-left aspect-[16/10] shrink-0 rounded-xl object-cover ring-1 ring-ink/10 max-sm:h-auto max-sm:w-[70%] sm:h-[78%] sm:w-auto lg:h-[82%] ${shadow}`}
           />
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={props.phone}
-            alt=""
-            width={600}
-            height={1298}
-            loading="lazy"
-            className={`relative -ml-[6%] aspect-[600/1298] h-[78%] w-auto shrink-0 rounded-[22px] border-[5px] border-[#121a2b] object-cover sm:h-[86%] lg:h-[90%] ${shadow}`}
-          />
-        </div>
+          <span className="reveal-item reveal-from-below relative -ml-[6%] block h-[78%] shrink-0 sm:h-[86%] lg:h-[90%]" style={order(4)}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={props.phone}
+              alt=""
+              width={600}
+              height={1298}
+              loading="lazy"
+              className={`home-float aspect-[600/1298] h-full w-auto rounded-[22px] border-[5px] border-[#121a2b] object-cover ${shadow}`}
+            />
+          </span>
+        </Reveal>
       </div>
     </section>
   );

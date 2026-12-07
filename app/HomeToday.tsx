@@ -102,7 +102,7 @@ export function HomePeeker({ size = "size-8", horizon = true }: { size?: string;
               <path d="M13.5 25.5q4-5 8 0M26.5 25.5q4-5 8 0" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" />
             </>
           ) : (
-            <PeekerParts pupilClass="peeker-follow" />
+            <PeekerParts pupilClass="peeker-follow" eyesClass="home-blink" />
           )}
         </g>
         {horizon && <rect x="1" y="33.5" width="46" height="3.6" rx="1.8" fill="var(--color-ink)" />}
