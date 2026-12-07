@@ -804,3 +804,19 @@ button:not(:disabled),
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------- homepage nav
+   (app/HomeNav.tsx): the pill glides to its link on an expo ease-out, quick to start and
+   soft to land. */
+.nav-pill {
+  transition:
+    left 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 420ms cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 200ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav-pill,
+  .nav-fold {
+    transition: none;
+  }
+}

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import JsonLd from "@/components/JsonLd";
 import SupportLink from "@/components/SupportLink";
-import ThemeToggle from "@/components/ThemeToggle";
 import { pageMetadata, siteJsonLd } from "@/lib/seo";
 import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { countryPages } from "./countries/data";
@@ -10,12 +9,16 @@ import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
 import { HomePeeker, TodayProgress } from "./HomeToday";
 import SliceStatus from "./SliceStatus";
 import Reveal from "./Reveal";
+import HeroGround from "./HeroGround";
+import HomeNav from "./HomeNav";
 import TodayDate from "./TodayDate";
 
 // The homepage (redesigned 2026-12-06 with the taste-skill's layout rules, in Tailwind):
 //   1. Today's games: the headline, then a tile per game with today's status, so a new
 //      game is one more tile. 2. Slice and 3. Downstream: the game on a laptop and a phone.
 //   4. Questions. 5. The closing footer.
+// The header is a floating capsule (HomeNav.tsx), and a dotted globe rises behind the hero
+// (HeroGround.tsx); both picked by the developer on 2026-12-07.
 //
 // Motion (CSS in globals.css, "homepage motion"): the hero arrives once on load
 // (.home-rise, the headline word by word), blocks below it ease in as they scroll into
@@ -43,9 +46,9 @@ const PAGE_CSS = `
 }
 :root[data-theme="dark"] { --action: #cf3640; --inv-bg: #090d12; }
 /* The nav's section links glide to their section, stopping just under the fixed header
-   (56 px, 72 on a desktop). In this page's own <style>, so it leaves with the page. */
-html { scroll-padding-top: 56px; }
-@media (min-width: 1024px) { html { scroll-padding-top: 72px; } }
+   (a floating capsule, HomeNav.tsx). In this page's own <style>, so it leaves with the page. */
+html { scroll-padding-top: 72px; }
+@media (min-width: 1024px) { html { scroll-padding-top: 88px; } }
 @media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 `;
 
@@ -80,47 +83,14 @@ export default function Home() {
       <style dangerouslySetInnerHTML={{ __html: PAGE_CSS }} />
       <JsonLd data={siteJsonLd(SITE_DESCRIPTION)} />
 
-      <header className="nav fixed inset-x-0 top-0 z-10 h-14 border-b border-line bg-land lg:h-[72px]">
-        {/* On a desktop three columns, the outer two the same width, so the links sit on the page's centre line. */}
-        <div className={`${WRAP} flex h-full items-center gap-6 lg:grid lg:grid-cols-[1fr_auto_1fr]`}>
-          <a
-            className="sr-only z-20 rounded-full bg-card px-4 py-2 font-semibold focus:not-sr-only focus:absolute focus:top-2"
-            href="#top"
-          >
-            Skip to content
-          </a>
-          <a className="font-display flex items-center gap-2 justify-self-start text-xl font-semibold tracking-[-0.02em]" href="#top">
-            <HomePeeker />
-            <span>
-              {SITE_NAME}
-              <Dot />
-            </span>
-          </a>
-          <nav className="hidden h-full items-center gap-1 lg:flex" aria-label="Main">
-            {[
-              ["#slice", "Slice"],
-              ["#downstream", "Downstream"],
-              ["#questions", "Questions"],
-            ].map(([href, label]) => (
-              <a key={href} href={href} className="nav__link rounded-full px-3 py-2 text-[15px] font-medium text-ink-soft hover:text-ink">
-                {label}
-              </a>
-            ))}
-          </nav>
-          <div className="ml-auto flex items-center gap-3 lg:ml-0 lg:justify-self-end">
-            <ThemeToggle />
-            <a className={`${PRIMARY} max-sm:hidden lg:h-11 lg:text-[15px]`} href="/slice/">
-              {PLAY}
-            </a>
-          </div>
-        </div>
-      </header>
+      <HomeNav />
 
       <main id="top">
         {/* 1. TODAY: the hero, centred: the Peeker over today's date, the headline, the line and
             the button, then today's games. It arrives once on load, piece by piece (--d). */}
-        <section className="hero relative pt-24 pb-10 sm:pt-28 lg:pt-32 lg:pb-12" aria-labelledby="hero-h">
-          <div className={WRAP}>
+        <section className="hero relative isolate pt-24 pb-10 sm:pt-28 lg:pt-32 lg:pb-12" aria-labelledby="hero-h">
+          <HeroGround />
+          <div className={`${WRAP} relative z-[1]`}>
             <div className="hero-text flex flex-col items-center text-center">
               {/* The Peeker looks over today's date at the page, its eyes following the mouse. */}
               <div className="home-rise flex flex-col items-center">
