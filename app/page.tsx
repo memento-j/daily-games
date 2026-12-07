@@ -11,6 +11,7 @@ import SliceStatus from "./SliceStatus";
 import Reveal from "./Reveal";
 import HeroGround from "./HeroGround";
 import HomeNav from "./HomeNav";
+import { TileArt } from "./HeroTiles";
 import TodayDate from "./TodayDate";
 
 // The homepage (redesigned 2026-12-06 with the taste-skill's layout rules, in Tailwind):
@@ -132,7 +133,7 @@ export default function Home() {
                 <GameTile
                   href="/slice/"
                   name="Slice"
-                  image="/home/slice-tile.webp"
+                  game="slice"
                   alt="A Slice board: Australia cut in two, most of its population on the south-east piece"
                   ground="bg-mat"
                   status={<SliceStatus />}
@@ -142,7 +143,7 @@ export default function Home() {
                 <GameTile
                   href="/downstream/"
                   name="Downstream"
-                  image="/home/downstream-tile.webp"
+                  game="downstream"
                   alt="A Downstream map: rain in eastern Australia flows 2,039 km to the Great Australian Bight"
                   ground="bg-sea"
                   status={<DownstreamStatus />}
@@ -284,7 +285,7 @@ export default function Home() {
 }
 
 /** One of today's games: its picture, its name and line, and today's status. A linked card (it lifts on hover). */
-function GameTile(props: { href: string; name: string; image: string; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
+function GameTile(props: { href: string; name: string; game: "slice" | "downstream"; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
   return (
     <li className="home-rise" style={{ "--d": `${props.delay}ms` } as React.CSSProperties}>
       <a
@@ -292,15 +293,7 @@ function GameTile(props: { href: string; name: string; image: string; alt: strin
         className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-card`}
       >
         <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            className="absolute inset-0 size-full object-cover transition-[scale] duration-700 ease-out group-hover:scale-[1.05]"
-            src={props.image}
-            alt={props.alt}
-            width={960}
-            height={720}
-            fetchPriority="high"
-          />
+          <TileArt game={props.game} alt={props.alt} />
         </span>
         <span className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
           <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] sm:text-2xl">
