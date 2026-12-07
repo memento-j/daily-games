@@ -81,21 +81,22 @@ export default function Home() {
       <JsonLd data={siteJsonLd(SITE_DESCRIPTION)} />
 
       <header className="nav fixed inset-x-0 top-0 z-10 h-14 border-b border-line bg-land lg:h-[72px]">
-        <div className={`${WRAP} flex h-full items-center gap-6`}>
+        {/* On a desktop three columns, the outer two the same width, so the links sit on the page's centre line. */}
+        <div className={`${WRAP} flex h-full items-center gap-6 lg:grid lg:grid-cols-[1fr_auto_1fr]`}>
           <a
             className="sr-only z-20 rounded-full bg-card px-4 py-2 font-semibold focus:not-sr-only focus:absolute focus:top-2"
             href="#top"
           >
             Skip to content
           </a>
-          <a className="font-display flex items-center gap-2 text-xl font-semibold tracking-[-0.02em]" href="#top">
+          <a className="font-display flex items-center gap-2 justify-self-start text-xl font-semibold tracking-[-0.02em]" href="#top">
             <HomePeeker />
             <span>
               {SITE_NAME}
               <Dot />
             </span>
           </a>
-          <nav className="mx-auto hidden h-full items-center gap-1 lg:flex" aria-label="Main">
+          <nav className="hidden h-full items-center gap-1 lg:flex" aria-label="Main">
             {[
               ["#slice", "Slice"],
               ["#downstream", "Downstream"],
@@ -106,7 +107,7 @@ export default function Home() {
               </a>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 lg:ml-0">
+          <div className="ml-auto flex items-center gap-3 lg:ml-0 lg:justify-self-end">
             <ThemeToggle />
             <a className={`${PRIMARY} max-sm:hidden lg:h-11 lg:text-[15px]`} href="/slice/">
               {PLAY}
