@@ -34,14 +34,19 @@ export const metadata: Metadata = {
   other: { "site-kind": "gaming", "page-type": "software" },
 };
 
-// The button's coral (a shade darker in dark mode, so white text on it stays 4.5:1) and
-// the closing footer's own dark ground.
+// The button's coral (a shade darker in dark mode, so white text on it stays 4.5:1), the
+// closing footer's own dark ground, and smooth scrolling for the nav's section links.
 const PAGE_CSS = `
 :root {
   --action: var(--color-coral-strong);
   --inv-bg: #121a2b; --inv-ink: #eef0ec; --inv-muted: #a3aab6; --inv-line: rgb(238 240 236 / .14);
 }
 :root[data-theme="dark"] { --action: #cf3640; --inv-bg: #090d12; }
+/* The nav's section links glide to their section, stopping just under the fixed header
+   (56 px, 72 on a desktop). In this page's own <style>, so it leaves with the page. */
+html { scroll-padding-top: 56px; }
+@media (min-width: 1024px) { html { scroll-padding-top: 72px; } }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 `;
 
 // One column for every section: 1280 wide, 80 px in from the edges on a desktop
@@ -94,7 +99,6 @@ export default function Home() {
             {[
               ["#slice", "Slice"],
               ["#downstream", "Downstream"],
-              ["/countries/", "Countries"],
               ["#questions", "Questions"],
             ].map(([href, label]) => (
               <a key={href} href={href} className="nav__link rounded-full px-3 py-2 text-[15px] font-medium text-ink-soft hover:text-ink">
