@@ -10,8 +10,9 @@
 // Pure parts (percentile, buckets) first; they're unit tested.
 
 import { track } from "./analytics";
+import { apiRequest, postJson, Rejected } from "./api";
+import type { CutPayload } from "./cuts";
 import { debugDay } from "./devDay";
-import { API_URL } from "./site";
 import { getSetting, removeOldDeviceId, setSetting } from "./storage";
 
 export type ScoreGame = "slice" | "downstream";
@@ -29,6 +30,8 @@ export type ScoreSubmission = {
   totalScore: number;
   roundScores: number[];
   hintsUsed: boolean[];
+  /** Slice: where each round's counted cut was made, for the crowd lines (games/slice/crowd.ts). */
+  cuts?: CutPayload[];
 };
 
 /** How each game's scores group into bars. Downstream's scores are small whole numbers, so
@@ -111,11 +114,6 @@ export function bucketIndex(score: number, bars: number, size: number): number {
 
 // ---- The server ----
 
-const TIMEOUT_MS = 4000;
-
-/** The server turned this submission down (a bad request): retrying won't help. */
-class Rejected extends Error {}
-
 function isCount(c: unknown): c is ScoreCount {
   const v = c as ScoreCount | null;
   return typeof v?.score === "number" && typeof v?.count === "number";
@@ -127,18 +125,9 @@ function isScoresResponse(data: unknown): data is ScoresResponse {
 }
 
 async function request(path: string, init?: RequestInit): Promise<ScoresResponse> {
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
-  try {
-    const res = await fetch(`${API_URL}${path}`, { ...init, signal: abort.signal });
-    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw new Rejected();
-    if (!res.ok) throw new Error(`scores API: ${res.status}`);
-    const data: unknown = await res.json();
-    if (!isScoresResponse(data)) throw new Error("scores API: unexpected response");
-    return data;
-  } finally {
-    clearTimeout(timer);
-  }
+  const data = await apiRequest(path, init);
+  if (!isScoresResponse(data)) throw new Error("scores API: unexpected response");
+  return data;
 }
 
 // ---- The outbox ----
@@ -189,11 +178,7 @@ function send(s: ScoreSubmission): Promise<ScoresResponse> {
   if (running) return running;
   const attempt = (async () => {
     try {
-      const data = await request("/api/v1/scores", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(s),
-      });
+      const data = await request("/api/v1/scores", postJson(s));
       removeFromOutbox(s);
       track("score_submitted", { game: s.game, puzzle: s.puzzle, success: true });
       return data;

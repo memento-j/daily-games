@@ -9,13 +9,20 @@
 // as an ink dashed line (a tester preferred it to a glass pane), with an arrow showing
 // which way it moved and a "Perfect cut for your angle · 50%" label.
 //
+// Other players' cuts at a similar angle (crowd.ts) appear once a round settles, never before,
+// as they'd help a second try. After a second cut they play before the scissors: thin lines,
+// their middle line, the perfect cut, then the split. After "Keep this cut" the same moment
+// plays over the pieces. Then they go, so the board stays readable; the Crowd chip brings
+// them back.
+//
 // Scoring never happens here: the board maths (games/slice) stays 2D and decides
 // everything. This only shows it.
 
 import polygonClipping, { type MultiPolygon, type Polygon as PcPolygon } from "polygon-clipping";
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { centroid, dot, segmentInBox, signedArea } from "./geometry";
+import type { Crowd } from "./crowd";
+import { centroid, dot, landSegments, segmentInBox, signedArea } from "./geometry";
 import { formatShare } from "./scoring";
 import { sound } from "./sound";
 import type { Theme } from "../../lib/theme";
@@ -60,6 +67,20 @@ const T = {
   done: 4.0, // the camera is the player's
 };
 
+// The moment the crowd and the perfect cut get, in seconds from its start. After a second cut
+// it comes before the reveal above, which then starts at `end`: about 7 s in all.
+const CROWD = {
+  lines: 0.8, // the other players' cuts come in, one after another
+  line: [0.8, 0.5] as const, // then their middle line draws itself: start, duration
+  perfect: 1.7, // the perfect cut sets off from the player's line (PERFECT_SECONDS)
+  end: 3.2,
+  fade: 0.35,
+};
+const PERFECT_LEAD = 1.5; // no crowd to show: the perfect cut alone, before the reveal
+// One player's cut: from the first number with a handful of them to the second with CROWD_LINES.
+const CROWD_OPACITY = [0.6, 0.28] as const;
+const CROWD_LINES = 40; // more than this turns to hatching, so only a spread of them is drawn
+
 // The table in each theme (the same values as the --color-mat / --color-slab tokens in
 // app/globals.css). At night the mat goes deep green-black, the slab stays paper, a
 // lit object on it, and a cooler sky light stands in for the warm room.
@@ -74,6 +95,7 @@ type Palette = {
   ink: number; // the perfect cut and its arrow
   inkEdge: number; // a dark edge under them, so a light line reads on the paper too
   inkEdged: boolean; // draw that edge (dark mode, where the line itself is light)
+  crowd: number; // the crowd's middle line, always on the paper slab
   slit: number;
   steel: number;
   city: number; // the hint's city dots (on the paper slab, which stays light at night)
@@ -95,6 +117,7 @@ const PALETTES: Record<Theme, Palette> = {
     ink: 0x1d2a44,
     inkEdge: 0x1d2a44,
     inkEdged: false,
+    crowd: 0x3f495c,
     slit: 0x5b463c,
     steel: 0xe3e7ec,
     city: 0x1d2a44,
@@ -120,6 +143,7 @@ const PALETTES: Record<Theme, Palette> = {
     ink: 0xf6f2ea,
     inkEdge: 0x0d131b,
     inkEdged: true,
+    crowd: 0x3f495c,
     slit: 0x5b463c,
     steel: 0xd0d5dc,
     city: 0x1d2a44,
@@ -131,7 +155,7 @@ const PALETTES: Record<Theme, Palette> = {
   },
 };
 // The palette colours a material can take; it keeps its role so setTheme can recolour it.
-type Role = "top" | "side" | "countedTop" | "coral" | "otherPeople" | "ink" | "inkEdge" | "slit" | "steel" | "city" | "cityRing";
+type Role = "top" | "side" | "countedTop" | "coral" | "otherPeople" | "ink" | "inkEdge" | "crowd" | "slit" | "steel" | "city" | "cityRing";
 
 type Piece = { group: THREE.Group; dir: THREE.Vector3; columns: THREE.InstancedMesh | null; heights: number[]; delays: number[]; centre: THREE.Vector3; positions: THREE.Vector3[] };
 
@@ -282,6 +306,14 @@ export class SliceScene {
   private perfectStart: number | null = null;
   private perfectLabel: HTMLElement;
   private perfectLen = 0;
+  private perfectSide = 1; // which way along the normal the perfect cut lies from the player's
+  private perfectAt: number | null = null; // when it sets off by itself, before the reveal (ms)
+  private apart = 0; // how far the pieces have parted, 0..1
+  // Other players' cuts: one group per piece, so the lines ride the split.
+  private crowd: { data: Crowd; groups: THREE.Group[]; lines: THREE.InstancedMesh[]; bars: THREE.Mesh[]; along: THREE.Vector3; centre: THREE.Vector3; len: number; piece: number; own: { dispose(): void }[] } | null = null;
+  private crowdStart: number | null = null; // when it came on, or null while it's off
+  private crowdEnd: number | null = null; // when it starts to go, or null to stay
+  private crowdLabel: HTMLElement | null = null;
   private target = 0.5;
   private shares: [number, number] = [0, 0];
   private onRevealDone: (() => void) | null = null;
@@ -549,7 +581,7 @@ export class SliceScene {
     const middle = project(new THREE.Vector3(0, TOP, 0));
     const anchors = (this.cityAnchors ?? []).map((a) => (this.pieces[a.piece] ? project(a.rest.clone().add(this.pieces[a.piece].group.position)) : null));
     // The perfect cut's label counts from the moment it's asked for, before it has faded in.
-    const taken: Rect[] = [...this.labels.filter((el) => Number(el.style.opacity || 0) > 0.05), ...(this.perfectStart !== null ? [this.perfectLabel] : [])].map(rectOf);
+    const taken: Rect[] = [...this.labels.filter((el) => Number(el.style.opacity || 0) > 0.05), ...(this.perfectStart !== null ? [this.perfectLabel] : []), ...(this.crowdLabel && Number(this.crowdLabel.style.opacity || 0) > 0.05 ? [this.crowdLabel] : [])].map(rectOf);
     const leaders: Seg[] = [];
     // No room for the name: the dot stays, unless it would sit on a label (the leader's own dot,
     // on a line of no length).
@@ -969,9 +1001,19 @@ export class SliceScene {
   // --- The reveal ---
 
   /** Play the cut. `instant` jumps to the finished state in silence (a round seen again
-   *  from the day's summary, or a resumed game). */
-  reveal(line: Line, perfect: Line, positiveShare: number, positiveCounts: boolean, band: number, onDone: () => void, instant = false) {
+   *  from the day's summary, or a resumed game). `before`: what to show on the whole country
+   *  first, on the cut that settles the round: the crowd (if any) and the perfect cut. */
+  reveal(
+    line: Line,
+    perfect: Line,
+    positiveShare: number,
+    positiveCounts: boolean,
+    band: number,
+    onDone: () => void,
+    { instant = false, before = null }: { instant?: boolean; before?: { crowd: Crowd | null; perfect: boolean } | null } = {},
+  ) {
     if (!this.round) return;
+    this.dropCrowd();
     this.phase = "reveal";
     this.dragging = null;
     this.onRevealDone = onDone;
@@ -1039,17 +1081,28 @@ export class SliceScene {
 
     // Instant (already seen) and reduced motion both start at the finished state; instant
     // is silent, reduced motion plays only the closing sound.
-    this.revealStart = performance.now() - (instant || this.reduced ? 10_000 : 0);
+    const now = performance.now();
+    let lead = 0;
+    if (before && !instant && !this.reduced) {
+      if (before.crowd) {
+        this.setCrowd(before.crowd);
+        this.playCrowd();
+        lead = CROWD.end;
+      } else if (before.perfect) lead = PERFECT_LEAD;
+      if (before.perfect) this.perfectAt = now + (before.crowd ? CROWD.perfect * 1000 : 0);
+    }
+    this.apart = 0;
+    this.revealStart = now + lead * 1000 - (instant || this.reduced ? 10_000 : 0);
     if (this.reduced && !instant) {
-      sound.reveal({ snips: 0, snipEvery: 0, split: 0, rise: 0, riseFor: 0, people: false, done: 0.1, tier: band });
+      sound.reveal({ after: 0, snips: 0, snipEvery: 0, split: 0, rise: 0, riseFor: 0, people: false, done: 0.1, tier: band });
     } else if (!instant) {
-      sound.reveal({ snips: SNIPS, snipEvery: SNIP_EVERY, split: T.split, rise: T.rise, riseFor: 1.6, people: points.length > 0, done: T.done - 0.3, tier: band });
+      sound.reveal({ after: lead, snips: SNIPS, snipEvery: SNIP_EVERY, split: T.split, rise: T.rise, riseFor: 1.6, people: points.length > 0, done: T.done - 0.3, tier: band });
     }
   }
 
   /** The perfect cut at the player's angle, hidden until showPerfect: ink dashes on the
    *  slab like the player's "cut here" line, plus an arrow from the player's cut. It
-   *  rides with whichever piece it falls in, so its far offset allows for the split. */
+   *  rides with whichever piece it falls in, as far as the pieces have parted. */
   private buildPerfect(line: Line, perfect: Line, n: THREE.Vector3) {
     const span = segmentInBox(perfect, this.bmin, this.bmax);
     if (!span) return;
@@ -1080,8 +1133,9 @@ export class SliceScene {
     this.perfectFrom = this.worldOffset(line);
     const pw = this.worldOffset(perfect);
     const side = pw > this.perfectFrom ? 1 : -1;
-    this.perfectTo = pw + (side * SPLIT) / 2;
-    this.arrowFrom = this.perfectFrom + (side * SPLIT) / 2; // the edge of that piece
+    this.perfectSide = side;
+    this.perfectTo = pw;
+    this.arrowFrom = this.perfectFrom; // the edge of that piece
 
     // The arrow: flat on the slab, pointing from the player's cut to the perfect one.
     if (Math.abs(this.perfectTo - this.arrowFrom) > 0.25) {
@@ -1126,7 +1180,10 @@ export class SliceScene {
    *  (the day's summary); `quiet` leaves out the chime (only a tap on the chip earns one). */
   showPerfect(instant = false, quiet = false) {
     if (!this.perfect || this.perfectStart !== null) return;
-    this.perfectStart = performance.now() - (this.reduced || instant ? 10_000 : 0);
+    const now = performance.now();
+    // While the crowd is having its moment, the perfect cut waits its turn.
+    const turn = this.crowdStart !== null && this.crowdEnd !== null && !instant && !this.reduced ? this.crowdStart + CROWD.perfect * 1000 : now;
+    this.perfectStart = Math.max(now, turn) - (this.reduced || instant ? 10_000 : 0);
     if (!instant && !quiet) sound.perfect();
   }
 
@@ -1140,16 +1197,21 @@ export class SliceScene {
   }
 
   private animatePerfect(now: number) {
-    if (!this.perfect || this.perfectStart === null) return;
+    if (this.perfectAt !== null && now >= this.perfectAt) {
+      this.perfectAt = null;
+      this.showPerfect();
+    }
+    if (!this.perfect || this.perfectStart === null || now < this.perfectStart) return;
     const started = this.perfectStart;
     const k = easeInOut((now - started) / 1000 / PERFECT_SECONDS);
-    const off = THREE.MathUtils.lerp(this.perfectFrom, this.perfectTo, k);
+    const ride = (this.perfectSide * SPLIT * this.apart) / 2; // with its piece
+    const off = THREE.MathUtils.lerp(this.perfectFrom, this.perfectTo + ride, k);
     this.perfect.visible = true;
     this.perfect.position.copy(this.perfectAlong).addScaledVector(this.perfectDir, off);
     if (this.arrow) {
       // The arrow grows behind the moving cut, from the edge of the player's piece.
-      const from = this.arrowFrom;
-      const to = THREE.MathUtils.lerp(from, this.perfectTo, k) - Math.sign(this.perfectTo - from) * 0.12;
+      const from = this.arrowFrom + ride;
+      const to = THREE.MathUtils.lerp(from, this.perfectTo + ride, k) - this.perfectSide * 0.12;
       const length = Math.abs(to - from);
       this.arrow.visible = length > 0.2;
       this.arrow.position.copy(this.perfectAlong).addScaledVector(this.perfectDir, from).setY(TOP + 0.03);
@@ -1158,17 +1220,24 @@ export class SliceScene {
         this.arrow.getObjectByName(`head${suffix}`)!.position.x = Math.max(0.001, length - 0.15);
       }
     }
-    // The label floats above the perfect cut, at whichever spot along it (middle or
-    // towards either end) sits furthest from the two pieces' labels on screen.
+    this.perfectLabel.style.opacity = String(ease((now - started) / 1000 / PERFECT_SECONDS - 0.4));
+    // There's a perfect cut for every angle: this is the one for the player's. Short on phones.
+    this.perfectLabel.textContent = `${this.container.clientWidth < PERFECT_LABEL_LONG_PX ? "A perfect cut" : "Perfect cut for your angle"} · ${formatShare(this.target)}`;
     const along = new THREE.Vector3(1, 0, 0).applyQuaternion(this.perfect.quaternion);
+    this.placeLineLabel(this.perfectLabel, this.perfect.position, along, this.perfectLen, this.labels);
+  }
+
+  /** A line's label (the perfect cut's, the crowd's) floats above it, at whichever spot along it
+   *  (middle or towards either end) sits furthest from the `clearOf` labels now showing. */
+  private placeLineLabel(label: HTMLElement, centre: THREE.Vector3, along: THREE.Vector3, len: number, clearOf: HTMLElement[]) {
     const y = TOP + 0.45;
-    const others = this.labels.map((el) => el.getBoundingClientRect());
+    const others = clearOf.filter((el) => Number(el.style.opacity || 0) > 0.05).map((el) => el.getBoundingClientRect());
     const box = this.renderer.domElement.getBoundingClientRect();
     let best: THREE.Vector2 | null = null;
     let fallback: THREE.Vector2 | null = null;
     let bestGap = -1;
     for (const f of [0, -0.35, 0.35]) {
-      const v = this.perfect.position.clone().addScaledVector(along, f * this.perfectLen).setY(y).project(this.camera);
+      const v = centre.clone().addScaledVector(along, f * len).setY(y).project(this.camera);
       const at = new THREE.Vector2(((v.x + 1) / 2) * box.width, ((1 - v.y) / 2) * box.height);
       fallback ??= at;
       if (at.x < 60 || at.x > box.width - 60 || at.y < this.insets.top || at.y > box.height - this.insets.bottom) continue; // keep it clear of the interface
@@ -1180,10 +1249,10 @@ export class SliceScene {
     }
     best ??= fallback;
     if (best) {
-      // A short perfect line (narrow Chile) can leave every spot near a piece's label:
+      // A short line (narrow Chile) can leave every spot near a piece's label:
       // step upwards until the two no longer overlap.
-      const w = this.perfectLabel.offsetWidth / 2 + 6;
-      const h = this.perfectLabel.offsetHeight / 2 + 6;
+      const w = label.offsetWidth / 2 + 6;
+      const h = label.offsetHeight / 2 + 6;
       const hits = () =>
         others.some((o) => {
           const cx = o.left + o.width / 2 - box.left;
@@ -1194,11 +1263,155 @@ export class SliceScene {
       // Never over the chips, the card or the screen's edge.
       best.x = Math.min(Math.max(best.x, w), box.width - w);
       best.y = Math.min(Math.max(best.y, this.insets.top + h), box.height - this.insets.bottom - h);
-      this.perfectLabel.style.transform = `translate(-50%, -50%) translate(${best.x}px, ${best.y}px)`;
+      label.style.transform = `translate(-50%, -50%) translate(${best.x}px, ${best.y}px)`;
     }
-    this.perfectLabel.style.opacity = String(ease((now - started) / 1000 / PERFECT_SECONDS - 0.4));
-    // There's a perfect cut for every angle: this is the one for the player's. Short on phones.
-    this.perfectLabel.textContent = `${box.width < PERFECT_LABEL_LONG_PX ? "A perfect cut" : "Perfect cut for your angle"} · ${formatShare(this.target)}`;
+  }
+
+  // --- The crowd ---
+
+  setCrowdLabel(el: HTMLElement) {
+    this.crowdLabel = el;
+    el.style.opacity = "0";
+  }
+
+  /** Lays out other players' cuts for the cut on the board, hidden until playCrowd or
+   *  showCrowd. Each line is drawn over land only and cut where the player's cut falls, so
+   *  its two parts ride the two pieces. */
+  setCrowd(data: Crowd | null) {
+    if (this.crowd?.data === data) return;
+    this.dropCrowd();
+    const line = this.revealLine;
+    if (!data || !line || !this.round) return;
+    const rings = this.round.outline;
+    // [which piece, from, to] for every stretch of a line.
+    const stretches = (l: Line): [number, Point, Point][] =>
+      landSegments(l, rings).flatMap(([a, b]) => {
+        const da = dot(a, line.normal) - line.offset;
+        const db = dot(b, line.normal) - line.offset;
+        const side = (d: number) => (d > 0 ? 0 : 1);
+        if (side(da) === side(db)) return [[side(da), a, b] as [number, Point, Point]];
+        const t = da / (da - db);
+        const m: Point = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+        return [[side(da), a, m] as [number, Point, Point], [side(db), m, b] as [number, Point, Point]];
+      });
+    const geo = new THREE.BoxGeometry(1, 0.012, 1);
+    const see = { transparent: true, opacity: 0, depthWrite: false };
+    const thin = this.tint(new THREE.MeshBasicMaterial(see), "crowd");
+    const thick = this.tint(new THREE.MeshBasicMaterial(see), "crowd");
+    const groups = [new THREE.Group(), new THREE.Group()];
+    const put = (o: THREE.Object3D, a: Point, b: Point, y: number, width: number) => {
+      const p = this.toWorld(a, y);
+      const q = this.toWorld(b, y);
+      o.position.copy(p).add(q).multiplyScalar(0.5);
+      o.rotation.set(0, -Math.atan2(q.z - p.z, q.x - p.x), 0);
+      o.scale.set(Math.max(p.distanceTo(q), 1e-4), 1, width);
+      o.updateMatrix();
+    };
+    const every = Math.max(1, data.cuts.length / CROWD_LINES);
+    const all = data.cuts.filter((_, i) => Math.floor(i / every) !== Math.floor((i - 1) / every)).flatMap(stretches);
+    const spot = new THREE.Object3D();
+    const lines = groups.map((group, i) => {
+      const mine = all.filter(([piece]) => piece === i);
+      const mesh = new THREE.InstancedMesh(geo, thin, Math.max(mine.length, 1));
+      mesh.count = mine.length;
+      mesh.frustumCulled = false;
+      mine.forEach(([, a, b], k) => {
+        put(spot, a, b, TOP + 0.008, 0.024);
+        mesh.setMatrixAt(k, spot.matrix);
+      });
+      mesh.userData.total = mine.length;
+      group.add(mesh);
+      return mesh;
+    });
+    const middle = stretches(data.middle);
+    const bars = data.hasLine
+      ? middle.map(([piece, a, b]) => {
+          const bar = new THREE.Mesh(geo, thick);
+          put(bar, a, b, TOP + 0.014, 0.1);
+          bar.renderOrder = 1;
+          groups[piece].add(bar);
+          return bar;
+        })
+      : [];
+    const longest = middle.reduce<[number, Point, Point] | null>((m, s) => (!m || Math.hypot(s[2][0] - s[1][0], s[2][1] - s[1][1]) > Math.hypot(m[2][0] - m[1][0], m[2][1] - m[1][1]) ? s : m), null);
+    if (!longest) return;
+    const from = this.toWorld(longest[1]);
+    const to = this.toWorld(longest[2]);
+    for (const g of groups) {
+      g.visible = false;
+      this.scene.add(g);
+    }
+    this.crowd = {
+      data,
+      groups,
+      lines,
+      bars,
+      along: to.clone().sub(from).normalize(),
+      centre: from.clone().add(to).multiplyScalar(0.5),
+      len: from.distanceTo(to),
+      piece: longest[0],
+      own: [geo, thin, thick, ...lines],
+    };
+    if (this.crowdLabel) {
+      const n = data.cuts.length;
+      this.crowdLabel.textContent = data.hasLine ? `Crowd line · ${n} cuts` : `${n} cuts so far`;
+    }
+  }
+
+  /** The crowd's moment as a round settles: in, a look, and out again. With reduced motion
+   *  nothing plays; the screen leaves the Crowd chip on instead. */
+  playCrowd() {
+    if (!this.crowd || this.reduced) return;
+    this.crowdStart = performance.now();
+    this.crowdEnd = this.crowdStart + CROWD.end * 1000;
+  }
+
+  /** The Crowd chip: on until it's turned off. */
+  showCrowd() {
+    if (!this.crowd) return;
+    this.crowdStart = performance.now() - CROWD.lines * 1000; // the lines are in; they only fade up
+    this.crowdEnd = null;
+  }
+
+  hideCrowd() {
+    if (this.crowdStart !== null) this.crowdEnd = Math.min(this.crowdEnd ?? Infinity, performance.now());
+  }
+
+  private dropCrowd() {
+    for (const g of this.crowd?.groups ?? []) this.scene.remove(g);
+    for (const d of this.crowd?.own ?? []) d.dispose();
+    this.crowd = null;
+    this.crowdStart = this.crowdEnd = null;
+    if (this.crowdLabel) this.crowdLabel.style.opacity = "0";
+  }
+
+  private animateCrowd(now: number) {
+    const crowd = this.crowd;
+    if (!crowd || this.crowdStart === null) return;
+    const t = (now - this.crowdStart) / 1000;
+    const out = this.crowdEnd === null ? 0 : clamp01((now - this.crowdEnd) / 1000 / CROWD.fade);
+    const shown = 1 - out;
+    if (out >= 1) {
+      this.crowdStart = this.crowdEnd = null;
+      for (const g of crowd.groups) g.visible = false;
+      if (this.crowdLabel) this.crowdLabel.style.opacity = "0";
+      return;
+    }
+    crowd.groups.forEach((g, i) => {
+      g.visible = true;
+      if (this.pieces[i]) g.position.copy(this.pieces[i].dir).multiplyScalar((SPLIT / 2) * this.apart);
+    });
+    for (const mesh of crowd.lines) {
+      mesh.count = Math.ceil(mesh.userData.total * ease(t / CROWD.lines));
+      (mesh.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.lerp(...CROWD_OPACITY, clamp01(crowd.data.cuts.length / CROWD_LINES)) * shown;
+    }
+    const drawn = ease(window01(t, ...CROWD.line));
+    for (const bar of crowd.bars) (bar.material as THREE.MeshBasicMaterial).opacity = drawn * shown;
+    const label = this.crowdLabel;
+    if (!label) return;
+    label.style.opacity = String(drawn * shown);
+    const centre = crowd.centre.clone().add(crowd.groups[crowd.piece].position);
+    this.placeLineLabel(label, centre, crowd.along, crowd.len, [...this.labels, this.perfectLabel]);
   }
 
   private columns(points: PeoplePoint[], heaviest: number, footprint: number, role: Role, piece: Piece): THREE.InstancedMesh {
@@ -1226,10 +1439,18 @@ export class SliceScene {
   private animateReveal(now: number) {
     if (this.revealStart === null) return;
     const t = (now - this.revealStart) / 1000;
+    if (t < 0) {
+      // The crowd and the perfect cut come first: the country whole, the player's cut across it.
+      if (this.cutSpan) this.layDashes(this.dashes, this.cutFrom.clone().setY(TOP + 0.02), this.cutTo.clone().setY(TOP + 0.02), this.cutFrom, 0.075);
+      this.trail.count = 0;
+      this.setCamera(this.cameraFrom);
+      return;
+    }
 
     // Once the reveal has played, the camera is the player's: stop placing it (and
     // re-posing every column) each frame. Only the labels keep following the view.
     if (!this.revealDone) {
+      this.dashes.count = 0;
       // 0 - 1.2 s: the scissors snip along the line, leaving a slit; the dashes ahead remain.
       const travel = clamp01(t / T.travel);
       const at = this.cutFrom.clone().lerp(this.cutTo, travel);
@@ -1257,6 +1478,7 @@ export class SliceScene {
       const split = t >= T.split;
       if (this.slab) this.slab.visible = !split;
       const apart = ease(window01(t, T.split, 0.8));
+      this.apart = apart;
       for (const piece of this.pieces) {
         piece.group.visible = split;
         piece.group.position.copy(piece.dir).multiplyScalar((SPLIT / 2) * apart);
@@ -1294,6 +1516,10 @@ export class SliceScene {
   }
 
   private clearReveal() {
+    this.dropCrowd();
+    this.apart = 0;
+    this.perfectAt = null;
+    this.revealLine = null;
     for (const piece of this.pieces) this.scene.remove(piece.group);
     this.pieces = [];
     if (this.perfect) this.scene.remove(this.perfect);
@@ -1322,6 +1548,7 @@ export class SliceScene {
     if (this.phase === "draw" && this.round) this.holdCamera();
     this.animateReveal(now);
     this.animatePerfect(now);
+    this.animateCrowd(now);
     if (this.controls.enabled) this.controls.update();
     this.placeCityLabels();
     this.renderer.render(this.scene, this.camera);

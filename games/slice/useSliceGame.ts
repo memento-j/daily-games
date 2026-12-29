@@ -10,10 +10,12 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { track } from "@/lib/analytics";
 import { getPuzzleNumber, padPuzzleNumber } from "@/lib/daily";
+import { sendPracticeCut, type CutPayload } from "@/lib/cuts";
 import { newScoreId, queueScore } from "@/lib/scores";
 import { streakAfterFinish } from "@/lib/streakEvents";
 import { readStreak } from "@/lib/useStreak";
 import { clearInProgress, getInProgress, getResult, saveInProgress, saveResult } from "@/lib/storage";
+import { cutPayload } from "./crowd";
 import { hintCount, initialState, isValidState, phase, step, withHints, type Action, type GameState, type Phase, type SavedCut } from "./game";
 import { practiceCountry, practicePuzzle, type PracticeCountry } from "./practice";
 import { maxScore, totalScore } from "./scoring";
@@ -118,11 +120,16 @@ export function useSliceGame(): SliceGameState {
     const next = step(game, action, puzzle);
     if (next === game) return;
     setGame(next);
-    // Practice: nothing saved, and its own analytics events.
+    // Practice: nothing saved on the device, and its own analytics events.
     if (load.practice) {
       const country = load.practice.name;
       if (action.type === "cut" && game.round === 0 && game.tries === 0) track("practice_started", { country });
-      if (phase(next, puzzle) === "finished") track("practice_finished", { country, points: totalScore(next.cuts), hintsUsed: hintCount(next.hints) });
+      if (phase(next, puzzle) === "finished") {
+        track("practice_finished", { country, points: totalScore(next.cuts), hintsUsed: hintCount(next.hints) });
+        // Only where the cut was made, for the crowd lines: no score, no id.
+        const cut = cutPayload(puzzle.rounds[0], next.cuts[0]);
+        if (cut) sendPracticeCut(number, cut);
+      }
       return;
     }
     // Analytics (lib/analytics.ts): the first cut of a fresh puzzle and the finished day.
@@ -143,6 +150,7 @@ export function useSliceGame(): SliceGameState {
           totalScore: totalScore(next.cuts),
           roundScores: next.cuts.map((c) => c.score),
           hintsUsed: next.cuts.map((_, i) => !!next.hints[i]),
+          cuts: next.cuts.map((c, i) => cutPayload(puzzle.rounds[i], c)).filter((c): c is CutPayload => c !== null),
         });
       }
       // After saving, so the shared streak includes today (lib/streak.ts); yesterday's puzzle

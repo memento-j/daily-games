@@ -60,7 +60,10 @@ export type Events = {
    *  `to`: the other game's name, "yesterday" or "practice"; `position`: 1 from the top. */
   next_game_clicked: { from: Game; to: string; position: number };
   /** Slice's chips over the map after a reveal: which one, and what it's now set to. */
-  overlay_toggled: { overlay: "cities" | "perfect_cut"; on: boolean };
+  overlay_toggled: { overlay: "cities" | "perfect_cut" | "crowd"; on: boolean };
+  /** Slice drew other players' cuts as a round settled. `count`: how many (only those at a
+   *  similar angle to the player's); `mode`: what the round asked for ("half"). */
+  crowd_lines_shown: { count: number; mode: string };
   /** The results chart switched between "total" and "round_1", "round_2"... (Downstream's
    *  drops count as rounds here.) */
   distribution_viewed: { game: Game; view: string };

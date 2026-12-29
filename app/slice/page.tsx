@@ -51,7 +51,11 @@ export default function SlicePage() {
               ],
               [
                 "See how close you got.",
-                "The country splits along your line and the population rises in columns, so you can see where everyone actually lives. Each cut scores out of 100, halving for every 8 percentage points you're off: 1 point off scores 92, 8 off scores 50, 20 off still scores 18. Cutting off 47.7% instead of 50%, for example, is 2.3 points off, so 82. Not happy? Slice again once: your better cut counts. When you're done, Then the Perfect cut chip shows a perfect line at your angle (every angle has one), and the Cities chip shows or hides the biggest cities.",
+                "The country splits along your line and the population rises in columns, so you can see where everyone actually lives. Each cut scores out of 100, halving for every 8 percentage points you're off: 1 point off scores 92, 8 off scores 50, 20 off still scores 18. Cutting off 47.7% instead of 50%, for example, is 2.3 points off, so 82. Not happy? Slice again once: your better cut counts. When you're done with a country, you see a perfect cut at your angle (every angle has one). The chips above the board show or hide it, along with the biggest cities.",
+              ],
+              [
+                "See where others cut.",
+                "Once your round is over, thin lines show where other players cut the same country at a similar angle to yours. With enough of them, one thicker crowd line shows the middle of them all, and what it cut off. Press Crowd to see them again.",
               ],
               ["Share your score.", "After four rounds you have a score out of 400. Share it, with each round's score, to compare with friends. It never gives away the answers."],
             ].map(([title, text], i) => (

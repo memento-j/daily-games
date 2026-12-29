@@ -4,14 +4,14 @@
 // under a thin layer of interface. Each round: the question announces itself (a
 // People/Land badge, its key words highlighted, a two-note sound), the player draws a
 // dashed cut and presses Cut, the scissors snip, the pieces part and the population rises;
-// then chips to show the cities and a perfect cut, and Next. After the last round, the day's summary sits in a
+// then chips to show the cities, a perfect cut and other players' cuts, and Next. After the last round, the day's summary sits in a
 // sheet at the bottom and tapping a round shows its cut again on the board.
 //
 // Game rules and loading live in games/slice (useSliceGame); this file only decides
 // how it looks.
 
 import Link from "next/link";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import Countdown from "@/components/Countdown";
 import NextUp, { type NextUpItem } from "@/components/NextUp";
 import { ScoreChart, ScoreSummary, useScoreComparison } from "@/components/ScoreComparison";
@@ -31,8 +31,10 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { getSetting, setSetting, subscribe } from "@/lib/storage";
 import { useTheme } from "@/lib/useTheme";
 import { GAME_NAME } from "@/games/slice/config";
+import { loadCuts, type CutsResponse } from "@/lib/cuts";
+import { crowdFor, cutMode, MIN_CUTS, type Crowd } from "@/games/slice/crowd";
 import { crosses, perfectLine, share } from "@/games/slice/cut";
-import { hinted, triesLeft, type SavedCut } from "@/games/slice/game";
+import { hinted, MAX_TRIES, triesLeft, type SavedCut } from "@/games/slice/game";
 import { HintIcon, HintMark } from "@/games/slice/HintIcon";
 import { lineThrough } from "@/games/slice/geometry";
 import { otherPractice, PRACTICE, type PracticeCountry } from "@/games/slice/practice";
@@ -70,6 +72,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const labelA = useRef<HTMLDivElement>(null);
   const labelB = useRef<HTMLDivElement>(null);
   const perfectLabel = useRef<HTMLDivElement>(null);
+  const crowdLabel = useRef<HTMLDivElement>(null);
   const cityLabels = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const cityLeaders = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const top = useRef<HTMLDivElement>(null);
@@ -85,7 +88,8 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   // What the map shows after a reveal (the chips above the board). Remembered, and held here
   // too, so the chips still work for the visit where storage is blocked.
   const [citiesOn, setCitiesOn] = useState(() => getSetting<boolean>("slice", "overlayCities", true) !== false);
-  const [perfectOn, setPerfectOn] = useState(() => getSetting<boolean>("slice", "overlayPerfect", false) === true);
+  const [perfectOn, setPerfectOn] = useState(() => getSetting<boolean>("slice", "overlayPerfect", true) !== false);
+  const [crowdOn, setCrowdOn] = useState(false); // held for the round on the board, not remembered
   const perfectTapped = useRef(false);
   const [viewing, setViewing] = useState(0); // the summary's selected round
   const theme = useTheme();
@@ -98,6 +102,11 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const cut: SavedCut | undefined = finished ? g.game.cuts[roundIndex] : (g.game.last ?? undefined);
   const best: SavedCut | undefined = g.game.cuts[roundIndex];
   const isPopulation = round.mode === "population";
+  const others = useCuts(round);
+  // The crowd around the cut on the board, shown only once the round is over: it would help a try.
+  const cutLine = cut?.line;
+  const crowdAhead = useMemo(() => (cutLine && others ? crowdFor(round, cutLine, others.cuts) : null), [round, cutLine, others]);
+  const crowd = finished || g.phase === "settled" ? crowdAhead : null;
   const revealing = !finished && g.phase !== "cutting" && !revealDone; // a cut is playing out on the board
 
   // Create the 3D scene once. three.js is imported here, in the browser, never at build time.
@@ -112,6 +121,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           setMessage(null);
         });
         scene.current = made;
+        made.setCrowdLabel(crowdLabel.current!);
         made.setCityLabels(
           cityLabels.map((r) => r.current!),
           cityLeaders.map((r) => r.current!),
@@ -185,7 +195,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         scoreCut(round, cut.line).positive,
         bandOf(missOf(cut.share, round.target)),
         () => setRevealDone(true),
-        true,
+        { instant: true },
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- g.game is read for the hint only when the board changes
@@ -211,6 +221,29 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
       scene.current?.hidePerfect();
     }
   }, [sceneReady, overlaysOpen, perfectOn, finished, key]);
+
+  // Other players' cuts, for the Crowd chip (their moment as the round settles has already
+  // been set up by then; setCrowd ignores a crowd it has).
+  useEffect(() => {
+    if (!sceneReady || !overlaysOpen) return;
+    scene.current?.setCrowd(crowd);
+    if (crowdOn) scene.current?.showCrowd();
+  }, [sceneReady, overlaysOpen, crowd, crowdOn, key]);
+
+  function toggleCrowd() {
+    sound.tap();
+    const on = !crowdOn;
+    setCrowdOn(on);
+    if (!on) scene.current?.hideCrowd(); // turning it on is the effect above
+    track("overlay_toggled", { overlay: "crowd", on });
+  }
+
+  // The round is settling with this crowd. Reduced motion has no moment to watch, so the
+  // chip is left on instead.
+  function crowdShown(c: Crowd) {
+    track("crowd_lines_shown", { count: c.cuts.length, mode: cutMode(round) ?? "" });
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) setCrowdOn(true);
+  }
 
   function toggleCities() {
     sound.tap();
@@ -239,7 +272,13 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
     g.act({ type: "cut", line });
     const scored = scoreCut(round, line);
-    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss), () => setRevealDone(true));
+    // The last try settles the round, so the crowd and the perfect cut come before the split.
+    const settles = g.game.tries + 1 >= MAX_TRIES;
+    const around = settles && others ? crowdFor(round, line, others.cuts) : null;
+    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss), () => setRevealDone(true), {
+      before: settles ? { crowd: around, perfect: perfectOn } : null,
+    });
+    if (around) crowdShown(around);
   }
 
   // The hint: the three biggest cities as dots, for the rest of this round. No score cost.
@@ -256,7 +295,15 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   function next() {
     sound.tap();
     setRevealDone(false);
+    setCrowdOn(false);
     g.act({ type: "next" });
+  }
+
+  // Another round's cut, in the day's summary.
+  function viewRound(i: number) {
+    if (i === viewing) return;
+    setCrowdOn(false);
+    setViewing(i);
   }
 
   // A second try: the same country, a clear board.
@@ -270,6 +317,10 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   function keep() {
     sound.tap();
     g.act({ type: "keep" });
+    if (!crowdAhead) return;
+    scene.current?.setCrowd(crowdAhead);
+    scene.current?.playCrowd();
+    crowdShown(crowdAhead);
   }
 
   return (
@@ -297,6 +348,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
       <div ref={labelA} className={LABEL} style={{ opacity: 0 }} />
       <div ref={labelB} className={LABEL} style={{ opacity: 0 }} />
       <div ref={perfectLabel} className={`${LABEL} bg-ink! text-[13px]! text-card`} style={{ opacity: 0 }} />
+      <div ref={crowdLabel} className={`${LABEL} text-[13px]! whitespace-nowrap text-ink-soft`} style={{ opacity: 0 }} />
       {cityLabels.map((ref, i) => (
         <div key={i} ref={ref} className={CITY_LABEL} style={{ opacity: 0 }} aria-hidden="true">
           <span className="size-1 shrink-0 rounded-full bg-ink" />
@@ -390,6 +442,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           <div className={`mt-2 flex gap-1.5 ${overlaysOpen ? "pointer-events-auto" : "invisible"}`}>
             <OverlayChip label="Cities" on={citiesOn} onClick={toggleCities} />
             <OverlayChip label="Perfect cut" on={perfectOn} onClick={togglePerfect} />
+            {crowd && <OverlayChip label="Crowd" on={crowdOn} onClick={toggleCrowd} />}
           </div>
         )}
       </div>
@@ -406,9 +459,9 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           }`}
         >
           {finished && practice ? (
-            <PracticeSummary country={practice} cut={g.game.cuts[0]} hinted={!!g.game.hints[0]} />
+            <PracticeSummary country={practice} cut={g.game.cuts[0]} hinted={!!g.game.hints[0]} crowdLine={<CrowdLine round={round} others={others} crowd={crowd} />} />
           ) : finished ? (
-            <Summary number={number} preview={preview} puzzle={puzzle} cuts={g.game.cuts} hints={g.game.hints} viewing={viewing} onView={setViewing} />
+            <Summary number={number} preview={preview} puzzle={puzzle} cuts={g.game.cuts} hints={g.game.hints} viewing={viewing} onView={viewRound} crowdLine={<CrowdLine round={round} others={others} crowd={crowd} />} />
           ) : g.phase === "cutting" ? (
             // Keyed apart from the result below: sharing one element, the result text
             // arrived at full opacity and faded out before the reveal (a flash of the score).
@@ -463,12 +516,17 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
               <p className="px-1 text-[13px] leading-snug text-ink-soft" aria-live="polite">
                 {g.phase === "result"
                   ? "Slice again to try to beat it, or keep it. You can see a perfect cut once you're done."
-                  : perfectOn
-                    ? perfectLineText(cut.line, perfectLine(round, cut.line))
-                    : best && best !== cut
-                      ? `Your first cut was better: it scored ${best.score}, so that's the one that counts.`
-                      : round.fact}
+                  : best && best !== cut
+                    ? `Your first cut was better: it scored ${best.score}, so that's the one that counts.`
+                    : round.fact}
+                {/* The board shows this with the line and its arrow; said here for screen readers. */}
+                {g.phase === "settled" && perfectOn && <span className="sr-only"> {perfectLineText(cut.line, perfectLine(round, cut.line))}</span>}
               </p>
+              {g.phase === "settled" && (
+                <div className="px-1 empty:hidden">
+                  <CrowdLine round={round} others={others} crowd={crowd} />
+                </div>
+              )}
               {g.phase === "result" ? (
                 <div className="flex gap-2">
                   <button
@@ -508,6 +566,35 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   );
 }
 
+/** Other players' cuts of the round's country, fetched as the round opens so they're here by
+ *  the time it settles. Null until then, and for good if the server can't be reached. */
+function useCuts(round: Round): CutsResponse | null {
+  const [loaded, setLoaded] = useState<{ round: Round; data: CutsResponse | null } | null>(null);
+  useEffect(() => {
+    const mode = cutMode(round);
+    if (!mode || !round.iso) return;
+    let cancelled = false;
+    loadCuts(round.iso, mode).then((data) => !cancelled && setLoaded({ round, data }));
+    return () => {
+      cancelled = true;
+    };
+  }, [round]);
+  return loaded?.round === round ? loaded.data : null;
+}
+
+/** How the crowd did on this country, in a sentence. Nothing if the cuts couldn't be loaded. */
+function CrowdLine({ round, others, crowd }: { round: Round; others: CutsResponse | null; crowd: Crowd | null }) {
+  if (!others) return null;
+  const text = crowd
+    ? crowd.hasLine
+      ? `The crowd's line cut off ${formatShare(crowd.share)}.`
+      : `${crowd.cuts.length} others cut ${round.country} at a similar angle.`
+    : others.total < MIN_CUTS
+      ? `You're one of the first to cut ${round.country}.`
+      : `Few others have cut ${round.country} at your angle.`;
+  return <p className="text-[13px] leading-snug text-ink-soft">{text}</p>;
+}
+
 /** The day so far in the top bar: each finished round's score, a dash for the rest, and a
  *  bulb on any round that used the hint (the current one as soon as it's taken). */
 function RoundScores({ scores, hints }: { scores: (number | null)[]; hints: boolean[] }) {
@@ -538,6 +625,7 @@ function Summary({
   hints,
   viewing,
   onView,
+  crowdLine,
 }: {
   number: number;
   preview: boolean;
@@ -546,6 +634,8 @@ function Summary({
   hints: boolean[];
   viewing: number;
   onView: (i: number) => void;
+  /** The crowd's sentence, for the round being viewed. */
+  crowdLine: ReactNode;
 }) {
   const stats = useStats(storageKeyFor(preview), number);
   // The shared streak (both games, lib/streak.ts), as of the player's today.
@@ -629,6 +719,7 @@ function Summary({
                 <CutStrip share={cuts[i].share} target={r.target} />
               </span>
             </button>
+            {viewing === i && <div className="bg-coral-soft pr-3 pb-2.5 pl-14 empty:hidden">{crowdLine}</div>}
           </li>
         ))}
       </ol>
@@ -718,7 +809,7 @@ function practiceItem(number: number): NextUpItem {
 }
 
 /** The end of a practice round: the score, then today's puzzle or another country. */
-function PracticeSummary({ country, cut, hinted }: { country: PracticeCountry; cut: SavedCut; hinted: boolean }) {
+function PracticeSummary({ country, cut, hinted, crowdLine }: { country: PracticeCountry; cut: SavedCut; hinted: boolean; crowdLine: ReactNode }) {
   const today = useSliceToday();
   const nextGame = useNextDownstream();
   return (
@@ -742,6 +833,7 @@ function PracticeSummary({ country, cut, hinted }: { country: PracticeCountry; c
           )}
         </p>
       </div>
+      {crowdLine}
       {/* The one coral action: today's puzzle, while it's still to play. */}
       {today && !today.result && (
         <a

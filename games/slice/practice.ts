@@ -1,6 +1,7 @@
 // Practice mode (/slice/?country=japan): one country from a past daily puzzle, played
 // exactly like a daily round (two tries, the reveal, the perfect cut) but saved nowhere,
 // so it never touches the day's score, streaks or stats (developer's call, 2026-10-23).
+// Only where the cut was made is sent, for the crowd lines (games/slice/crowd.ts).
 //
 // Only add a country here once its daily puzzle is over everywhere (a day after its
 // date): practice shows the perfect cut, so it would spoil a puzzle still being played.

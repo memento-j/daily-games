@@ -99,7 +99,8 @@ export const sound = {
   /** The whole reveal, scheduled now on the audio clock (offsets in seconds, matching
    *  scene.ts): snips along the line, the pieces parting, the people rising, and
    *  a closing phrase for how good the cut was. */
-  reveal({ snips, snipEvery, split, rise, riseFor, people, done, tier: band }: {
+  reveal({ after, snips, snipEvery, split, rise, riseFor, people, done, tier: band }: {
+    after: number; // seconds until the scissors start (the crowd's moment comes first)
     snips: number;
     snipEvery: number;
     split: number;
@@ -111,7 +112,7 @@ export const sound = {
   }) {
     const c = audio();
     if (!c) return;
-    const t0 = c.currentTime + 0.02;
+    const t0 = c.currentTime + 0.02 + after;
     for (let i = 0; i < snips; i++) snipAt(t0 + i * snipEvery + Math.random() * 0.012);
 
     // The pieces part: a soft wooden knock on the mat and a paper slide.
