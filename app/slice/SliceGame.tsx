@@ -85,6 +85,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const [failed, setFailed] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
   const [aiming, setAiming] = useState(false); // a first pin or line is down, and the finger is off it
+  const [help, setHelp] = useState(false); // the folded instructions, opened again
   const [message, setMessage] = useState<string | null>(null);
   const [revealDone, setRevealDone] = useState(false);
   // What the map shows after a reveal (the chips above the board). Remembered, and held here
@@ -121,7 +122,10 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         if (cancelled || !holder.current) return;
         made = new SliceScene(holder.current, [labelA.current!, labelB.current!], perfectLabel.current!, (d) => {
           setHasDraft(!!d);
-          if (!d) setAiming(false);
+          if (!d) {
+              setAiming(false);
+              setHelp(false);
+            }
           setMessage(null);
         });
         scene.current = made;
@@ -265,6 +269,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     const line = draft && lineThrough(draft[0], draft[1]);
     if (!line) return;
     if (!crosses(round, line)) {
+      setHelp(false); // or it would hide this
       setMessage(`That line misses ${round.country}. Draw it right across the country.`);
       return;
     }
@@ -284,6 +289,18 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   // Most countries have three urban centres to show; a few small ones fewer (Lesotho: one).
   const cityCount = Math.min(round.cities?.length ?? 0, 3);
   const biggest = cityCount > 1 ? `the ${cityCount} biggest cities` : "the biggest city";
+  /** A finger off the map with a pin or line down: on a phone the instructions fold away. */
+  function touched() {
+    if (!scene.current?.getDraft()) return;
+    setAiming(true);
+    setHelp(false);
+  }
+  function openHelp() {
+    sound.tap();
+    setAiming(false);
+    setHelp(true);
+    track("instructions_reopened", { mode: practice ? "practice" : mode.id });
+  }
   function takeHint() {
     sound.tap();
     g.act({ type: "hint" });
@@ -323,12 +340,21 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     crowdShown(crowdAhead);
   }
 
+  const goalText = isFraction ? (
+    <>
+      <span className="font-semibold text-ink">Not half today.</span> Cut off {fractionInFull(round.target)} of the population: {splitWords(round.target)}.
+    </>
+  ) : isPopulation ? (
+    "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
+  ) : (
+    "Just the land this time: cities don't count. Drag across the country to draw your cut."
+  );
   // The tabs show, and every score is still a dash: a phone leaves the round row out.
   const firstLook = g.game.round === 0 && g.game.tries === 0;
 
   return (
     <div className="font-sans relative h-svh overflow-hidden bg-mat text-ink">
-      <div ref={holder} className="absolute inset-0" onPointerUp={() => scene.current?.getDraft() && setAiming(true)} />
+      <div ref={holder} className="absolute inset-0" onPointerUp={touched} />
       {/* Until the 3D board is up (its code downloads after the puzzle), the same loading
           state as the page before it, in the same place, then it fades away. */}
       <Loading
@@ -468,15 +494,15 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
             <div key="cutting" className="flex flex-col gap-2.5 [@media(max-height:600px)]:gap-2">
               {/* Fraction says on every round that it isn't a half, with a picture of the day's share
                   (developer's call, 2026-12-29: players took it for Classic). */}
-              <Instructions folded={aiming} warn={!!message} line={message ?? (isFraction ? `Drag an end to adjust. Aim: ${Math.round(round.target * 100)}% on one side.` : "Drag an end to adjust, then press Slice.")}>
+              <Instructions folded={aiming} reopened={help} onOpen={openHelp} warn={!!message} line={message ?? (isFraction ? `Drag to adjust. Aim: ${Math.round(round.target * 100)}% on one side.` : "Drag an end to adjust, then press Slice.")}>
                 <div className={
                     isFraction
-                      ? `goal-box -mx-1 -mt-1 flex min-h-[86px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && !g.game.again ? "goal-box-on" : ""}`
+                      ? `goal-box -mx-1 -mt-1 flex min-h-[86px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && (help || !g.game.again) ? "goal-box-on" : ""}`
                       : undefined
                   }>
                   {isFraction && <FractionDemo target={round.target} />}
-                  <p className={`px-1 text-[14px] ${isFraction ? "leading-snug max-[359px]:text-[13px]" : ""} ${message ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-                    {message ??
+                  <p className={`px-1 text-[14px] ${isFraction ? "leading-snug max-[359px]:text-[13px]" : ""} ${message && !help ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+                    {help ? goalText : message ??
                       (g.game.again && g.game.last
                         ? `Second try. Your first cut took ${formatShare(g.game.last.share)} and scored ${g.game.last.score}. ${isFraction ? `Aim for ${splitWords(round.target)}.` : aiming ? "Press Slice when you're ready." : "Can you beat it?"}`
                         : aiming
@@ -487,15 +513,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
                             ? isFraction
                               ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. It only adds a 💡 to your shared result. Still ${Math.round(round.target * 100)}%, not half.`
                               : `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡 for this round.`
-                            : isFraction
-                              ? (
-                                <>
-                                  <span className="font-semibold text-ink">Not half today.</span> Cut off {fractionInFull(round.target)} of the population: {splitWords(round.target)}.
-                                </>
-                              )
-                              : isPopulation
-                                ? "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
-                                : "Just the land this time: cities don't count. Drag across the country to draw your cut.")}
+                            : goalText)}
                   </p>
                 </div>
               </Instructions>
@@ -685,7 +703,7 @@ function Summary({
       <ScoreSummary game={mode.scores} comparison={comparison} score={points} today={!preview} />
       <ShareButton game="slice" mode={mode.id} number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
       {/* The next game is the main action after sharing, then the quieter choices. */}
-      <NextUp from="slice" next={nextGame} rows={[...others, ...(yesterday && !preview ? [yesterday] : []), ...(isClassic ? [practiceItem(number)] : [])]} />
+      <NextUp from="slice" mode={mode.id} next={nextGame} rows={[...others, ...(yesterday && !preview ? [yesterday] : []), ...(isClassic ? [practiceItem(number)] : [])]} />
       <p className="mt-3 -mb-1 text-xs text-ink-faint">
         Each cut starts at {MAX_SCORE} and halves for every {halfEvery(target)} percentage points off.
       </p>
@@ -851,7 +869,7 @@ function PracticeSummary({ country, cut, hinted, crowdLine }: { country: Practic
         </a>
       )}
       {/* Then the other game: practice was pulling players away from Downstream (2026-10-27). */}
-      <NextUp from="slice" next={nextGame} />
+      <NextUp from="slice" mode="practice" next={nextGame} />
       <div>
         {/* No "try again": today's puzzle is the next step (developer's call, 2026-10-23). */}
         <p className="mb-2 text-sm font-semibold text-ink-soft">Practice another</p>

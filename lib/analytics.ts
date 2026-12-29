@@ -41,8 +41,16 @@ export type Events = {
   /** `streak`: the player's shared streak (both games, lib/streak.ts) after this puzzle, as the
    *  summary shows it; `freezes`: streak freezes held after it. On yesterday's puzzle (preview)
    *  both are the streak as it stands, as that play doesn't count. `hintsUsed`: Slice only, how
-   *  many of the day's rounds took the hint (the three biggest cities as dots). */
-  puzzle_finished: Play & { points: number; maxPoints: number; streak: number; freezes: number; hintsUsed?: number };
+   *  many of the day's rounds took the hint (the three biggest cities as dots). `played`: Slice
+   *  only, how many of this mode's daily puzzles this browser has finished, this one included:
+   *  1 is a first go, 2 or more came back to it. (Yesterday's puzzle isn't counted.) */
+  puzzle_finished: Play & { points: number; maxPoints: number; streak: number; freezes: number; hintsUsed?: number; played?: number };
+  /** Slice, every mode: a country is settled, by its second try or by keeping the first. Shows where
+   *  people stop, and how hard a mode is. `round`: 1 from the first; `points`: the try that counts. */
+  round_finished: Play & { round: number; points: number; tries: number; hint: boolean };
+  /** Slice on a phone: the "?" that opens the folded instructions again. Many of these in one mode
+   *  means its explanation isn't clear. `mode` as on Play, or "practice". */
+  instructions_reopened: { mode: string };
   /** A day's first finished puzzle reached a streak milestone (3, 7, 30, 100 days). */
   streak_milestone: { days: number };
   /** A day's first finished puzzle used freezes to cover missed days; `streak` after it. */
@@ -62,8 +70,9 @@ export type Events = {
   /** A finished daily puzzle sent to the scores API (lib/scores.ts), one per attempt. */
   score_submitted: { game: ScoredGame; puzzle: number; success: boolean };
   /** A next step under a finished day's results (components/NextUp.tsx). `from`: this game;
-   *  `to`: the other game's name, "slice_fraction", "slice_circle", "yesterday" or "practice"; `position`: 1 from the top. */
-  next_game_clicked: { from: Game; to: string; position: number };
+   *  `to`: the other game's name, "slice_fraction", "slice_circle", "yesterday" or "practice"; `position`: 1 from the top;
+   *  `mode`: which of Slice's modes was just finished. */
+  next_game_clicked: { from: Game; mode?: string; to: string; position: number };
   /** Slice's chips over the map after a reveal: which one, and what it's now set to. */
   overlay_toggled: { overlay: "cities" | "perfect_cut" | "crowd" | "smallest_circle" | "taps"; on: boolean };
   /** Slice drew other players' cuts as a round settled. `count`: how many (only those at a

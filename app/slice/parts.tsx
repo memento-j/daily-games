@@ -5,7 +5,7 @@
 
 import { HintIcon, HintMark } from "@/games/slice/HintIcon";
 import Link from "next/link";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import Countdown from "@/components/Countdown";
 import type { NextUpItem } from "@/components/NextUp";
 import Loading from "@/components/Loading";
@@ -82,17 +82,42 @@ const DOUBLE_TAP_MS = 500;
 export const tooSoon = (keptAt: number) => performance.now() - keptAt < DOUBLE_TAP_MS;
 
 /** What to do, on the card while aiming: `children`, or on a phone only `line` once the player has
- *  started (`folded`), so the board gets the room. */
-export function Instructions({ folded, line, warn, children }: { folded: boolean; line: ReactNode; warn: boolean; children: ReactNode }) {
+ *  started (`folded`), so the board gets the room. The line, with its "?", opens them again
+ *  (`onOpen`; `reopened` while they are) until the next touch of the map. */
+export function Instructions({ folded, reopened, onOpen, line, warn, children }: {
+  folded: boolean;
+  reopened: boolean;
+  onOpen: () => void;
+  line: ReactNode;
+  warn: boolean;
+  children: ReactNode;
+}) {
+  const full = useRef<HTMLDivElement>(null);
+  // The button hides as it's pressed: its focus goes to what it opened.
+  useEffect(() => {
+    if (reopened) full.current?.focus({ preventScroll: true });
+  }, [reopened]);
   return (
     <div>
-      <div className={`fold ${folded ? "fold-shut" : ""}`}>
-        <div>{children}</div>
+      <div className={`fold ${folded ? "fold-shut" : reopened ? "fold-reopened" : ""}`}>
+        <div ref={full} tabIndex={-1} className="outline-none">
+          {children}
+        </div>
       </div>
       <div className={`fold-line ${folded ? "" : "fold-line-shut"}`}>
-        <p className={`px-1 pt-0.5 text-center text-[14px] leading-snug max-[359px]:text-[13px] ${warn ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-          {line}
-        </p>
+        <div className="relative flex items-center justify-center gap-1.5 px-1 pt-0.5">
+          <p className={`text-center text-[14px] leading-snug max-[359px]:text-[13px] ${warn ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+            {line}
+          </p>
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label="Show the instructions again"
+            className="grid size-[18px] shrink-0 place-items-center rounded-full text-[11px] leading-none font-bold text-ink-soft ring-[1.5px] ring-ink/30 after:absolute after:inset-x-0 after:-top-3 after:-bottom-2"
+          >
+            ?
+          </button>
+        </div>
       </div>
     </div>
   );

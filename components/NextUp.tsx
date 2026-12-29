@@ -46,18 +46,21 @@ export function NewTag() {
 
 export default function NextUp({
   from,
+  mode,
   next,
   rows = [],
 }: {
   /** The game whose results these are. */
   from: "slice" | "downstream";
+  /** Which of Slice's modes. */
+  mode?: string;
   /** The other game, while it's still to play today. */
   next?: NextUpItem | null;
   /** The quieter choices under it. */
   rows?: NextUpItem[];
 }) {
   if (!next && rows.length === 0) return null;
-  const clicked = (to: string, position: number) => () => track("next_game_clicked", { from, to, position });
+  const clicked = (to: string, position: number) => () => track("next_game_clicked", { from, mode, to, position });
   const firstRow = next ? 2 : 1;
   return (
     <div className="flex flex-col gap-2">

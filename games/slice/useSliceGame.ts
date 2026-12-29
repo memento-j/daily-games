@@ -14,7 +14,7 @@ import { rememberOwnCuts, sendPracticeCut, type CutPayload } from "@/lib/cuts";
 import { newScoreId, queueScore } from "@/lib/scores";
 import { streakAfterFinish } from "@/lib/streakEvents";
 import { readStreak } from "@/lib/useStreak";
-import { clearInProgress, getInProgress, getResult, saveInProgress, saveResult } from "@/lib/storage";
+import { clearInProgress, getHistory, getInProgress, getResult, saveInProgress, saveResult } from "@/lib/storage";
 import { cutPayload } from "./crowd";
 import { hintCount, initialState, isValidState, phase, step, withHints, type Action, type GameState, type Phase, type SavedCut } from "./game";
 import { practiceCountry, practicePuzzle, type PracticeCountry } from "./practice";
@@ -137,6 +137,9 @@ export function useSliceGame(): SliceGameState {
     // Analytics (lib/analytics.ts): the first cut of a fresh puzzle and the finished day.
     const play = { game: "slice", mode: load.mode.id, puzzle: number, preview: load.preview } as const;
     if (action.type === "cut" && game.round === 0 && game.tries === 0) track("puzzle_started", play);
+    if (phase(next, puzzle) === "settled" && phase(game, puzzle) !== "settled") {
+      track("round_finished", { ...play, round: next.round + 1, points: next.cuts[next.round].score, tries: next.tries, hint: !!next.hints[next.round] });
+    }
     if (phase(next, puzzle) === "finished") {
       const scoreId = newScoreId() ?? undefined;
       // Was a daily puzzle already finished today (in either game)? Then this one adds no day.
@@ -160,7 +163,7 @@ export function useSliceGame(): SliceGameState {
       // After saving, so the shared streak includes today (lib/streak.ts); yesterday's puzzle
       // doesn't count toward it, so it never sends the streak's own events.
       const s = streakAfterFinish(getPuzzleNumber(), firstToday);
-      track("puzzle_finished", { ...play, points: totalScore(next.cuts), maxPoints: maxScore(puzzle.rounds.length), streak: s.current, freezes: s.freezes, hintsUsed: hintCount(next.hints) });
+      track("puzzle_finished", { ...play, points: totalScore(next.cuts), maxPoints: maxScore(puzzle.rounds.length), streak: s.current, freezes: s.freezes, hintsUsed: hintCount(next.hints), played: Object.keys(getHistory(load.mode.key)).length });
     } else {
       saveInProgress(storageKey, number, next);
     }

@@ -12,7 +12,7 @@ import { track } from "@/lib/analytics";
 import { rememberOwnCuts, type TapPayload } from "@/lib/cuts";
 import { getPuzzleNumber, numberOn, padPuzzleNumber } from "@/lib/daily";
 import { newScoreId, queueScore } from "@/lib/scores";
-import { clearInProgress, getInProgress, getResult, saveInProgress, saveResult } from "@/lib/storage";
+import { clearInProgress, getHistory, getInProgress, getResult, saveInProgress, saveResult } from "@/lib/storage";
 import { streakAfterFinish } from "@/lib/streakEvents";
 import { readStreak } from "@/lib/useStreak";
 import type { CirclePuzzle, CircleRound } from "./circle";
@@ -77,6 +77,8 @@ export function useCircleGame() {
     const play = { game: "slice", mode: MODE.id, puzzle: number, preview } as const;
     if (action.type === "tap" && game.at === 0 && game.rounds[0].tries === 0) track("puzzle_started", play);
     const now = dayPhase(next);
+    const { best, tries, hint } = next.rounds[next.at];
+    if (now === "settled" && best) track("round_finished", { ...play, round: next.at + 1, points: best.score, tries, hint });
     const taps = next.rounds.flatMap((r) => (r.best ? [r.best] : []));
     if (now === "settled" && next.at === rounds.length - 1 && taps.length === rounds.length) {
       const scores = taps.map((t) => t.score);
@@ -92,7 +94,7 @@ export function useCircleGame() {
         queueScore({ deviceId: scoreId, game: MODE.scores, puzzle: number, totalScore: points, roundScores: scores, hintsUsed: hints, cuts: sent });
       }
       const s = streakAfterFinish(getPuzzleNumber(), firstToday);
-      track("puzzle_finished", { ...play, points, maxPoints: 100 * rounds.length, streak: s.current, freezes: s.freezes, hintsUsed: hints.filter(Boolean).length });
+      track("puzzle_finished", { ...play, points, maxPoints: 100 * rounds.length, streak: s.current, freezes: s.freezes, hintsUsed: hints.filter(Boolean).length, played: Object.keys(getHistory(MODE.key)).length });
     } else if (now !== "finished") saveInProgress(key, number, next);
     return next;
   }

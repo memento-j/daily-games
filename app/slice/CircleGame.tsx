@@ -72,6 +72,7 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
   const [failed, setFailed] = useState(false);
   const [placed, setPlaced] = useState(false);
   const [aiming, setAiming] = useState(false); // a first pin or line is down, and the finger is off it
+  const [help, setHelp] = useState(false); // the folded instructions, opened again
   const [missed, setMissed] = useState(false);
   const [revealDone, setRevealDone] = useState(false);
   const [growing, setGrowing] = useState<"no" | "growing" | "half">("no"); // what the line under the board says
@@ -108,7 +109,10 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
           bestLabel.current!,
           (d) => {
             setPlaced(!!d);
-            if (!d) setAiming(false);
+            if (!d) {
+              setAiming(false);
+              setHelp(false);
+            }
             setMissed(false);
           },
           theme,
@@ -245,6 +249,18 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
     setTapsOn(false);
     setViewing(i);
   }
+  /** A finger off the map with a pin or line down: on a phone the instructions fold away. */
+  function touched() {
+    if (!scene.current?.getDraft()) return;
+    setAiming(true);
+    setHelp(false);
+  }
+  function openHelp() {
+    sound.tap();
+    setAiming(false);
+    setHelp(true);
+    track("instructions_reopened", { mode: MODE.id });
+  }
   function takeHint() {
     sound.tap();
     g.act({ type: "hint" });
@@ -275,12 +291,18 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
   const firstBetter = !!best && !!last && best.score > last.score;
   const othersLine = <OthersLine round={round} others={others} tap={tap} secondBest={!finished && firstBetter} />;
 
+  const goal = (
+    <>
+      <span className="font-semibold text-ink">Goal: get your 50% circle as small as you can.</span>{" "}
+      Tap, and it grows to hold half the population. Gold is the smallest possible.
+    </>
+  );
   // The tabs show, and every score is still a dash: a phone leaves the round row out.
   const firstLook = g.game.at === 0 && state.tries === 0;
 
   return (
     <div className="font-sans relative h-svh overflow-hidden bg-mat text-ink">
-      <div ref={holder} className="absolute inset-0" onPointerUp={() => scene.current?.getDraft() && setAiming(true)} />
+      <div ref={holder} className="absolute inset-0" onPointerUp={touched} />
       <Loading
         label="Laying out today's country…"
         className={`absolute inset-0 bg-mat transition-opacity duration-500 ${boardShown || failed ? "pointer-events-none opacity-0" : ""}`}
@@ -375,11 +397,11 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
             <Summary number={number} preview={preview} rounds={rounds} states={g.game.rounds} viewing={viewing} onView={view} othersLine={othersLine} />
           ) : phase === "tapping" ? (
             <div key="tapping" className="flex flex-col gap-2.5 [@media(max-height:600px)]:gap-2">
-              <Instructions folded={aiming} warn={missed} line={missed ? `That's off the map. Tap somewhere in ${round.country}.` : "Drag to adjust, then lock it in."}>
-                <div className={`goal-box -mx-1 -mt-1 flex min-h-[86px] max-[374px]:min-h-[104px] max-[359px]:min-h-[97px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && !state.again ? "goal-box-on" : ""}`}>
+              <Instructions folded={aiming} reopened={help} onOpen={openHelp} warn={missed} line={missed ? `That's off the map. Tap somewhere in ${round.country}.` : "Drag to adjust, then lock it in."}>
+                <div className={`goal-box -mx-1 -mt-1 flex min-h-[86px] max-[374px]:min-h-[104px] max-[359px]:min-h-[97px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && (help || !state.again) ? "goal-box-on" : ""}`}>
                   <CircleDemo />
-                  <p className={`px-1 text-[14px] leading-snug max-[359px]:text-[13px] ${missed ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-                    {missed
+                  <p className={`px-1 text-[14px] leading-snug max-[359px]:text-[13px] ${missed && !help ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+                    {help ? goal : missed
                       ? `That's off the map. Tap somewhere in ${round.country}.`
                       : aiming
                         ? <><span className="font-semibold text-ink">Smaller is better.</span> Drag to adjust, then lock it in. The circle grows by itself until it holds half the population.</>
@@ -389,7 +411,7 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
                             : "Second try, just for fun: your first circle was already the smallest there is."
                           : hint
                             ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡.`
-                            : <><span className="font-semibold text-ink">Goal: get your 50% circle as small as you can.</span> Tap, and it grows to hold half the population. Gold is the smallest possible.</>}
+                            : goal}
                   </p>
                 </div>
               </Instructions>
@@ -520,7 +542,7 @@ function Summary({ number, preview, rounds, states, viewing, onView, othersLine 
       <StreakRow news={!preview} />
       <ScoreSummary game={MODE.scores} comparison={comparison} score={points} today={!preview} />
       <ShareButton game="slice" mode={MODE.id} number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
-      <NextUp from="slice" next={next} rows={[...others, ...(yesterday && !preview ? [yesterday] : [])]} />
+      <NextUp from="slice" mode={MODE.id} next={next} rows={[...others, ...(yesterday && !preview ? [yesterday] : [])]} />
       <p className="mt-3 -mb-1 text-xs text-ink-faint">Each score is how wide the smallest circle is next to yours. Twice as wide scores 50.</p>
       <ol className="divide-y divide-line overflow-hidden rounded-2xl ring-1 ring-line">
         {played.map(({ round, tap, hint }, i) => (
