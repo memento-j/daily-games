@@ -16,6 +16,7 @@ describe("Slice's modes", () => {
     expect(modeFrom(null)).toBe(MODES.classic);
     expect(modeFrom("nonsense")).toBe(MODES.classic);
     expect(modeFrom("fraction")).toBe(MODES.fraction);
+    expect(modeFrom("circle")).toBe(MODES.circle);
   });
 
   it("numbers Fraction from its own first day, and converts back to the site's day", () => {
@@ -26,6 +27,8 @@ describe("Slice's modes", () => {
     expect(isOpen(MODES.fraction, first - 1)).toBe(false);
     expect(isOpen(MODES.fraction, first)).toBe(true);
     expect(isOpen(MODES.classic, 1)).toBe(true);
+    expect(numberOn(MODES.circle.key, 70)).toBe(1); // 29 December 2026
+    expect(isOpen(MODES.circle, 69)).toBe(false);
   });
 });
 

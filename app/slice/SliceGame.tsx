@@ -10,8 +10,8 @@
 // Game rules and loading live in games/slice (useSliceGame); this file only decides
 // how it looks.
 
-import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import Countdown from "@/components/Countdown";
 import NextUp, { type NextUpItem } from "@/components/NextUp";
 import { ScoreChart, ScoreSummary, useScoreComparison } from "@/components/ScoreComparison";
@@ -20,50 +20,47 @@ import StreakRow, { FreezeNote } from "@/components/StreakRow";
 import { useYesterdayItem } from "@/components/YesterdayLink";
 import { SupportLine } from "@/components/SupportLink";
 import Loading from "@/components/Loading";
-import ThemeToggle from "@/components/ThemeToggle";
 import { track } from "@/lib/analytics";
 import { canShowFlags } from "@/lib/flags";
 import { sliceShareText } from "@/games/slice/shareText";
 import { useStreak } from "@/lib/useStreak";
 import { useToday } from "@/lib/useToday";
 import { useShareCard } from "@/lib/shareCard";
-import { SITE_NAME, SITE_URL } from "@/lib/site";
-import { getSetting, setSetting, subscribe } from "@/lib/storage";
+import { SITE_URL } from "@/lib/site";
+import { getSetting, setSetting } from "@/lib/storage";
 import { useTheme } from "@/lib/useTheme";
 import { GAME_NAME } from "@/games/slice/config";
 import { loadCuts, type CutsResponse } from "@/lib/cuts";
 import { crowdFor, cutMode, type Crowd } from "@/games/slice/crowd";
 import { crosses, perfectLine, share } from "@/games/slice/cut";
 import { hinted, MAX_TRIES, triesLeft, type SavedCut } from "@/games/slice/game";
-import { HintIcon, HintMark } from "@/games/slice/HintIcon";
+import { HintIcon } from "@/games/slice/HintIcon";
 import { lineThrough } from "@/games/slice/geometry";
 import { otherPractice, PRACTICE, type PracticeCountry } from "@/games/slice/practice";
 import type { SliceScene } from "@/games/slice/scene";
 import { drawSliceCard } from "@/games/slice/shareCard";
-import { firstDay, gameTitle, type SliceMode } from "@/games/slice/modes";
-import { useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
+import { firstDay, gameTitle, modeFrom, type SliceMode } from "@/games/slice/modes";
+import { useNextCircle, useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
 import { storageKeyFor } from "@/games/slice/schedule";
 import { bandOf, formatShare, halfEvery, MAX_SCORE, maxScore, missOf, scoreCut, totalScore } from "@/games/slice/scoring";
-import { isMuted, setMuted, sound } from "@/games/slice/sound";
+import { sound } from "@/games/slice/sound";
 import type { Puzzle, Round } from "@/games/slice/types";
 import { useSliceGame, type Load } from "@/games/slice/useSliceGame";
 import { useStats, useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
-import { useTodayResult as useDownstreamToday } from "@/games/downstream/useTodayResult";
+import CircleGame from "./CircleGame";
+import FractionDemo from "./FractionDemo";
 import ModeTabs from "./ModeTabs";
-import { capitalise, fractionWords, goal, instruction, measure, perfectLineText, possessive } from "@/games/slice/words";
+import { boardInsets, BUTTON, CARD_BLOCK, CITY_LABEL, LABEL, Notice, OverlayChip, PuzzleNumber, RoundScores, tooSoon, TOP_BLOCK, TopBar, useNextDownstream } from "./parts";
+import { capitalise, fractionInFull, fractionWords, goal, instruction, measure, perfectLineText, possessive, splitWords } from "@/games/slice/words";
 
 // One word for each band (bandOf in scoring.ts: up to 1 point off, up to 5, under 10, 10 or more).
 const BAND_WORDS = ["Spot on", "Pretty close", "Not bad", "Way off"];
-const LABEL = "pointer-events-none absolute top-0 left-0 rounded-full bg-card/90 px-3 py-1 text-[17px] font-bold tabular-nums shadow-card";
-// Every button on the board's card: one height, shape and type size, in every phase.
-const BUTTON = "h-12 rounded-full px-3 text-[15px] font-semibold whitespace-nowrap sm:px-4 sm:text-[16px]"; // one line even at 360 px
-// A city's name on the settled board: clearly second to the share labels (smaller,
-// lighter type on a fainter pill, a hairline shadow), with a small ink dot like the
-// hint's, so it reads as a place rather than a number.
-const CITY_LABEL =
-  "pointer-events-none absolute top-0 left-0 flex items-center gap-1 rounded-full bg-card/75 py-px pr-1.5 pl-1 text-[11px] leading-tight font-medium whitespace-nowrap text-ink-soft shadow-[0_1px_3px_rgb(18_26_43/0.14)] transition-opacity duration-300 lg:text-[12px]";
-
 export default function SliceGame() {
+  const params = useSearchParams();
+  return modeFrom(params.get("mode")).id === "circle" && params.get("country") === null ? <CircleGame /> : <CutGame />;
+}
+
+function CutGame() {
   const g = useSliceGame();
   if (g.load.status !== "ready") return <Notice load={g.load} />;
   return <Board load={g.load} game={g} />;
@@ -82,6 +79,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const bottom = useRef<HTMLDivElement>(null);
   const scene = useRef<SliceScene | null>(null);
   const shown = useRef(""); // what the scene is showing, so re-renders don't replay it
+  const keptAt = useRef(-Infinity); // when Keep was pressed (tooSoon)
   const [sceneReady, setSceneReady] = useState(false);
   const [boardShown, setBoardShown] = useState(false); // the first frame with the country is drawn
   const [failed, setFailed] = useState(false);
@@ -105,6 +103,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const cut: SavedCut | undefined = finished ? g.game.cuts[roundIndex] : (g.game.last ?? undefined);
   const best: SavedCut | undefined = g.game.cuts[roundIndex];
   const isPopulation = round.mode === "population";
+  const isFraction = mode.id === "fraction" && !practice;
   const others = useCuts(round);
   // The crowd around the cut on the board, shown only once the round is over: it would help a try.
   const cutLine = cut?.line;
@@ -152,14 +151,8 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   // with the page scrolled (the how-to-play text sits below the game), window-based
   // numbers framed the country too high, behind the header (fixed 2026-10-22).
   function measureInsets() {
-    const box = holder.current?.getBoundingClientRect();
-    const t = top.current?.getBoundingClientRect();
-    const b = bottom.current?.getBoundingClientRect();
-    if (!box || !t || !b || !scene.current) return;
-    scene.current.setInsets({
-      top: Math.round(t.bottom - box.top + 8),
-      bottom: Math.round(box.bottom - b.top + 8),
-    });
+    const insets = boardInsets(holder.current, top.current, bottom.current);
+    if (insets) scene.current?.setInsets(insets);
   }
   useEffect(() => {
     const ro = new ResizeObserver(() => measureInsets());
@@ -296,6 +289,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   }
 
   function next() {
+    if (tooSoon(keptAt.current)) return;
     sound.tap();
     setRevealDone(false);
     setCrowdOn(false);
@@ -319,6 +313,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   // Happy with this cut: settle the round, which opens the map's chips.
   function keep() {
     sound.tap();
+    keptAt.current = performance.now();
     g.act({ type: "keep" });
     if (!crowdAhead) return;
     scene.current?.setCrowd(crowdAhead);
@@ -358,33 +353,14 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         </div>
       ))}
 
-      <div ref={top} className="pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-[600px] p-4 lg:pt-6">
-        <div className="pointer-events-auto flex items-center justify-between gap-2">
-          <Link
-            href="/"
-            aria-label={`${GAME_NAME}: back to ${SITE_NAME}`}
-            className="group flex items-center gap-1.5 rounded-full bg-card py-1.5 pr-3.5 pl-2.5 text-xs font-semibold whitespace-nowrap shadow-card transition-colors hover:text-coral-deep"
-          >
-            <svg viewBox="0 0 20 20" className="size-3.5 transition-transform duration-200 group-hover:-translate-x-0.5" aria-hidden="true">
-              <path d="M16 10H5M9 5.5 4.5 10 9 14.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            <span>
-              {GAME_NAME}
-              <span className="text-coral">.</span>
-            </span>
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <SoundButton />
-            {practice ? (
-              <span className="rounded-full bg-coral-soft px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-coral-deep shadow-card">Practice</span>
-            ) : (
-              <span className="rounded-full bg-card px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-ink-soft shadow-card">
-                {preview ? "Yesterday · No." : "No."} {number}
-              </span>
-            )}
-          </div>
-        </div>
+      <div ref={top} className={TOP_BLOCK}>
+        <TopBar>
+          {practice ? (
+            <span className="rounded-full bg-coral-soft px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-coral-deep shadow-card">Practice</span>
+          ) : (
+            <PuzzleNumber number={number} preview={preview} />
+          )}
+        </TopBar>
 
         {!practice && (finished || (g.game.round === 0 && g.game.tries === 0)) && <ModeTabs current={mode} />}
 
@@ -402,7 +378,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
                 Practice round <span className="font-normal text-ink-faint">· doesn&apos;t count toward your streak</span>
               </p>
             ) : (
-              <div className="mt-3 flex items-center justify-between">
+              <div className="mt-3 flex items-center justify-between [@media(max-height:600px)]:mt-1.5">
                 <p className="text-sm font-semibold">
                   Round {g.game.round + 1} <span className="text-ink-faint">of {puzzle.rounds.length}</span>
                 </p>
@@ -419,7 +395,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
             <div key={roundIndex} className="mt-2">
               <h1
                 className={`font-display max-w-[22ch] leading-tight font-semibold tracking-[-0.02em] text-balance transition-[font-size] duration-300 ${
-                  g.phase === "cutting" ? "text-[26px] lg:text-[34px]" : "text-[19px] lg:text-[22px]"
+                  g.phase === "cutting" ? "text-[26px] lg:text-[34px] side:text-[21px]" : "text-[19px] lg:text-[22px]"
                 }`}
               >
                 <span className="sr-only">{instruction(round)}</span>
@@ -466,13 +442,13 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         </div>
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className={CARD_BLOCK}>
         {/* During a reveal the whole card is hidden, so the board has the stage; it rises
             in with the result. Hidden, not removed: it keeps its size, so the board's
             framing (setInsets) doesn't jump. */}
         <div
           ref={bottom}
-          className={`mx-auto max-w-[568px] rounded-[22px] bg-card/95 p-3 shadow-card ${
+          className={`mx-auto max-w-[568px] side:max-h-[calc(100svh-1.5rem)] side:overflow-y-auto rounded-[22px] bg-card/95 p-3 shadow-card ${
             // Gone at once on Cut (a fade-out would show the result in it), back with a fade.
             revealing ? "pointer-events-none translate-y-3 opacity-0" : "pointer-events-auto transition-[opacity,translate] duration-500"
           }`}
@@ -484,19 +460,38 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           ) : g.phase === "cutting" ? (
             // Keyed apart from the result below: sharing one element, the result text
             // arrived at full opacity and faded out before the reveal (a flash of the score).
-            <div key="cutting" className="flex flex-col gap-2.5">
-              <p className={`px-1 text-[14px] ${message ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-                {message ??
-                  (g.game.again && g.game.last
-                    ? `Second try. Your first cut took ${formatShare(g.game.last.share)} and scored ${g.game.last.score}. ${hasDraft ? "Press Slice when you're ready." : "Can you beat it?"}`
-                    : hasDraft
-                      ? "Drag either end to fine-tune, then press Slice."
-                      : hintOn
-                        ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡 for this round.`
-                        : isPopulation
-                          ? "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
-                          : "Just the land this time: cities don't count. Drag across the country to draw your cut.")}
-              </p>
+            <div key="cutting" className="flex flex-col gap-2.5 [@media(max-height:600px)]:gap-2">
+              {/* Fraction says on every round that it isn't a half, with a picture of the day's share
+                  (developer's call, 2026-12-29: players took it for Classic). */}
+              <div className={
+                  isFraction
+                    ? `goal-box -mx-1 -mt-1 flex min-h-[86px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !hasDraft && !g.game.again ? "goal-box-on" : ""}`
+                    : undefined
+                }>
+                {isFraction && <FractionDemo target={round.target} />}
+                <p className={`px-1 text-[14px] ${isFraction ? "leading-snug max-[359px]:text-[13px]" : ""} ${message ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+                  {message ??
+                    (g.game.again && g.game.last
+                      ? `Second try. Your first cut took ${formatShare(g.game.last.share)} and scored ${g.game.last.score}. ${isFraction ? `Aim for ${splitWords(round.target)}.` : hasDraft ? "Press Slice when you're ready." : "Can you beat it?"}`
+                      : hasDraft
+                        ? isFraction
+                          ? `Drag either end to adjust, then press Slice. Aim for ${splitWords(round.target)}.`
+                          : "Drag either end to fine-tune, then press Slice."
+                        : hintOn
+                          ? isFraction
+                            ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. It only adds a 💡 to your shared result. Still ${Math.round(round.target * 100)}%, not half.`
+                            : `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡 for this round.`
+                          : isFraction
+                            ? (
+                              <>
+                                <span className="font-semibold text-ink">Not half today.</span> Cut off {fractionInFull(round.target)} of the population: {splitWords(round.target)}.
+                              </>
+                            )
+                            : isPopulation
+                              ? "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
+                              : "Just the land this time: cities don't count. Drag across the country to draw your cut.")}
+                </p>
+              </div>
               {/* The hint says what it does and what it costs on the button itself (developer's
                   call, 2026-10-31: a modal would be one more tap, and few read the how-to-play).
                   Every button on the card shares one shape (BUTTON): full-width rows, h-12, round. */}
@@ -616,28 +611,6 @@ function comparison({ cuts, beaten }: Crowd, secondBest: boolean): string {
   return `${closer} than ${beaten === cuts.length ? "all" : `${beaten} of`} ${cuts.length} ${kind}.`;
 }
 
-/** The day so far in the top bar: each finished round's score, a dash for the rest, and a
- *  bulb on any round that used the hint (the current one as soon as it's taken). */
-function RoundScores({ scores, hints }: { scores: (number | null)[]; hints: boolean[] }) {
-  const done = scores.filter((s) => s !== null).length;
-  return (
-    <p className="flex gap-1" aria-label={`${done} of ${scores.length} rounds done`}>
-      {scores.map((s, i) => (
-        <span
-          key={i}
-          aria-hidden="true"
-          className={`flex h-6 min-w-8 items-center justify-center gap-0.5 rounded-full px-1.5 text-xs font-bold tabular-nums ${
-            s === null ? "bg-card/60 text-ink-faint" : "bg-card text-ink shadow-card"
-          }`}
-        >
-          {s ?? "–"}
-          {hints[i] && <HintMark />}
-        </span>
-      ))}
-    </p>
-  );
-}
-
 function Summary({
   number,
   mode,
@@ -674,7 +647,8 @@ function Summary({
   const downstream = useNextDownstream();
   const classic = useNextClassic();
   const fraction = useNextFraction(!downstream);
-  const [nextGame, ...others] = (isClassic ? [downstream, fraction] : [classic, downstream]).filter((item) => item !== null);
+  const circle = useNextCircle(isClassic ? !downstream && !fraction : !classic && !downstream);
+  const [nextGame, ...others] = (isClassic ? [downstream, fraction, circle] : [classic, downstream, circle]).filter((item) => item !== null);
   const yesterday = useYesterdayItem(mode.path, [mode.key, mode.previewKey], maxScore(4), firstDay(mode));
   // "Slice #22 · 135/400 · 🔥 5-day streak", each round's flag and score (a 💡 if it took
   // the hint), what the game is, and the address (games/slice/shareText.ts). Yesterday's
@@ -890,28 +864,6 @@ function PracticeSummary({ country, cut, hinted, crowdLine }: { country: Practic
   );
 }
 
-/** Done with Slice: point to today's Downstream, unless it's already been played today. */
-const DOWNSTREAM_TONE = "bg-sea ring-drop/15 hover:ring-drop/40";
-
-/** Today's Downstream as the results screen's next step, or null once it's done. */
-function useNextDownstream(): NextUpItem | null {
-  const today = useDownstreamToday();
-  if (!today || today.result) return null; // still reading storage, or Downstream is done
-  return {
-    to: "downstream",
-    href: "/downstream/",
-    tone: DOWNSTREAM_TONE,
-    title: "Next: today's Downstream",
-    description: "A raindrop lands somewhere on Earth. Which sea does it reach?",
-    icon: (
-      <svg viewBox="0 0 24 24" className="size-8 text-drop" aria-hidden="true">
-        <path d="M12 2.5c3.2 4.3 6.5 8.4 6.5 12a6.5 6.5 0 0 1-13 0c0-3.6 3.3-7.7 6.5-12Z" fill="currentColor" />
-        <path d="M9 15.5a3 3 0 0 0 2.5 2.8" fill="none" stroke="white" strokeOpacity="0.7" strokeWidth="1.6" strokeLinecap="round" />
-      </svg>
-    ),
-  };
-}
-
 /** One line of the board's key, drawn as it is on the board: the player's and the perfect cut
  *  dashed, other players' a few hairlines. */
 function KeyItem({ line, label }: { line: "you" | "others" | "perfect"; label: ReactNode }) {
@@ -929,75 +881,3 @@ function KeyItem({ line, label }: { line: "you" | "others" | "perfect"; label: R
   );
 }
 
-/** Turns something on the map on or off. Says which by more than colour: a tick when it's on. */
-function OverlayChip({ label, on, onClick }: { label: ReactNode; on: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={on}
-      className={`relative flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap shadow-card transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-2 ${
-        on ? "bg-ink text-card" : "bg-card text-ink-soft hover:text-ink"
-      }`}
-    >
-      {on && (
-        <svg viewBox="0 0 20 20" className="-ml-0.5 size-3" aria-hidden="true">
-          <path d="M4 10.5 8.2 15 16 5.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>
-      )}
-      {label}
-    </button>
-  );
-}
-
-/** Sound on/off, remembered (storage setting "slice" / "muted"). */
-function SoundButton() {
-  const muted = useSyncExternalStore(subscribe, isMuted, () => false);
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        setMuted(!muted);
-        if (muted) sound.tap();
-      }}
-      aria-label={muted ? "Turn sound on" : "Turn sound off"}
-      aria-pressed={!muted}
-      className="grid size-9 shrink-0 place-items-center rounded-full bg-card shadow-card"
-    >
-      <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true">
-        <path d="M3 8h3l4-3.5v11L6 12H3z" fill="currentColor" />
-        {muted ? (
-          <path d="M13.5 7.5l4 5m0-5l-4 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        ) : (
-          <path d="M13 7.2a4 4 0 0 1 0 5.6M15.4 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-        )}
-      </svg>
-    </button>
-  );
-}
-
-function Notice({ load }: { load: Exclude<Load, { status: "ready" }> }) {
-  // Loading is the shared loading state, the same as the page shell before it.
-  if (load.status === "loading") return <Loading label="Laying out today's countries…" className="h-svh bg-mat" />;
-  return (
-    <div className="font-sans grid h-svh place-items-center bg-mat p-6 text-ink">
-      <div className="max-w-[420px] rounded-[26px] bg-card p-7 shadow-card">
-        <p className="font-display text-2xl font-semibold">
-          {load.status === "missing"
-            ? "Today's countries are still being cut. Check back soon."
-            : load.status === "noPractice"
-              ? "That country isn't open for practice yet."
-              : "That puzzle isn't available. Only today's and yesterday's puzzles can be played."}
-        </p>
-        <Countdown prefix="New countries in" className="mt-3 block text-ink-soft" />
-        {/* A plain link: ?puzzle= is gone after a fresh load of /slice/. */}
-        <a href="/slice/" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-coral-deep">
-          Play today&apos;s puzzle
-          <svg viewBox="0 0 20 20" className="size-3.5" aria-hidden="true">
-            <path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-        </a>
-      </div>
-    </div>
-  );
-}

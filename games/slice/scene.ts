@@ -15,6 +15,9 @@
 // plays over the pieces. Then they go, so the board stays readable; the "Similar cuts
 // by others" chip brings them back. A key says whose line is whose (the screen's; faded here).
 //
+// Ripple's board (circleScene.ts) is this one with a circle instead of a cut, so its pieces are
+// `protected`, not private.
+//
 // Scoring never happens here: the board maths (games/slice) stays 2D and decides
 // everything. This only shows it.
 
@@ -28,18 +31,18 @@ import { sound } from "./sound";
 import type { Theme } from "../../lib/theme";
 import type { Line, PeoplePoint, Point, Ring, Round } from "./types";
 
-type Draft = [Point, Point];
+export type Draft = [Point, Point];
 
-const WORLD = 10; // the country's longest side, in world units
+export const WORLD = 10; // the country's longest side, in world units
 const THICK = 0.42; // slab thickness
 const BEVEL = 0.035;
-const TOP = THICK + BEVEL; // the slab's top surface
+export const TOP = THICK + BEVEL; // the slab's top surface
 const SPLIT = 0.6; // how far the pieces slide apart
-const COLUMN_MAX = 2.2; // height of the most crowded column
+export const COLUMN_MAX = 2.2; // height of the most crowded column
 const WIDE_ASPECT = 1.2; // a board at least this wide frames its reveal by height (fitViews)
 const PERFECT_SECONDS = 1.1; // the perfect cut's slide from the player's line
 const PERFECT_LABEL_LONG_PX = 480; // a board at least this wide has room for the long label
-const HANDLE_PX = 30; // touch radius around a handle
+export const HANDLE_PX = 30; // touch radius around a handle
 const MIN_CUT_PX = 24;
 const SCISSORS_SIZE = 1.8; // big enough to read on a phone
 const DASH = 0.16; // the "cut here" line: dash and gap lengths (world units)
@@ -82,7 +85,7 @@ const PERFECT_LEAD = 1.5; // no crowd to show: the perfect cut alone, before the
 // One player's cut: from the first number with a handful of them to the second with CROWD_LINES.
 const CROWD_OPACITY = [0.75, 0.42] as const;
 const CROWD_WIDTH = [0.05, 0.024] as const; // likewise: a few lines alone need more weight to be seen
-const CROWD_LINES = 40; // more than this turns to hatching, so only a spread of them is drawn
+export const CROWD_LINES = 40; // more than this turns to hatching, so only a spread of them is drawn
 
 // The table in each theme (the same values as the --color-mat / --color-slab tokens in
 // app/globals.css). At night the mat goes deep green-black, the slab stays paper, a
@@ -98,6 +101,7 @@ type Palette = {
   ink: number; // the perfect cut
   inkEdge: number; // a dark edge under them, so a light line reads on the paper too
   inkEdged: boolean; // draw that edge (dark mode, where the line itself is light)
+  gold: number; // Ripple's smallest circle
   crowd: number; // other players' cuts, always on the paper slab
   slit: number;
   steel: number;
@@ -120,6 +124,7 @@ const PALETTES: Record<Theme, Palette> = {
     ink: 0x1d2a44,
     inkEdge: 0x1d2a44,
     inkEdged: false,
+    gold: 0xe5a000,
     crowd: 0x3f495c,
     slit: 0x5b463c,
     steel: 0xe3e7ec,
@@ -146,6 +151,7 @@ const PALETTES: Record<Theme, Palette> = {
     ink: 0xf6f2ea,
     inkEdge: 0x0d131b,
     inkEdged: true,
+    gold: 0xf5b82e,
     crowd: 0x3f495c,
     slit: 0x5b463c,
     steel: 0xd0d5dc,
@@ -158,17 +164,17 @@ const PALETTES: Record<Theme, Palette> = {
   },
 };
 // The palette colours a material can take; it keeps its role so setTheme can recolour it.
-type Role = "top" | "side" | "countedTop" | "coral" | "otherPeople" | "ink" | "inkEdge" | "crowd" | "slit" | "steel" | "city" | "cityRing";
+export type Role = "top" | "side" | "countedTop" | "coral" | "otherPeople" | "ink" | "inkEdge" | "gold" | "crowd" | "slit" | "steel" | "city" | "cityRing";
 
-type Piece = { holds: (p: Point) => boolean; group: THREE.Group; dir: THREE.Vector3; columns: THREE.InstancedMesh | null; heights: number[]; delays: number[]; centre: THREE.Vector3; positions: THREE.Vector3[] };
+export type Piece = { holds: (p: Point) => boolean; group: THREE.Group; dir: THREE.Vector3; columns: THREE.InstancedMesh | null; heights: number[]; delays: number[]; centre: THREE.Vector3; positions: THREE.Vector3[] };
 
-const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
-const ease = (t: number) => 1 - Math.pow(1 - clamp01(t), 3); // ease-out cubic
-const easeInOut = (t: number) => {
+export const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
+export const ease = (t: number) => 1 - Math.pow(1 - clamp01(t), 3); // ease-out cubic
+export const easeInOut = (t: number) => {
   const x = clamp01(t);
   return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 };
-const window01 = (t: number, start: number, length: number) => (t - start) / length;
+export const window01 = (t: number, start: number, length: number) => (t - start) / length;
 
 /** Group flat rings into polygons (outer ring + its holes): rings wound like the
  *  biggest one are outer rings, the others holes of the outer ring they sit in. */
@@ -240,102 +246,103 @@ function matTexture(p: Palette, anisotropy: number): THREE.CanvasTexture {
 }
 
 export class SliceScene {
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(30, 1, 0.1, 400);
-  private controls: OrbitControls;
-  private raf = 0;
-  private container: HTMLElement;
-  private onDraft: (draft: Draft | null) => void;
-  private labels: HTMLElement[];
-  private reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  private disposables: { dispose(): void }[] = [];
-  private palette: Palette;
-  private sky: THREE.HemisphereLight;
-  private sun: THREE.DirectionalLight;
-  private mat: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
-  private cities: Point[] | null = null; // the hint's city dots, while shown (showCities)
-  private cityDot: { dot: THREE.CylinderGeometry; ring: THREE.CylinderGeometry; dotMat: THREE.MeshStandardMaterial; ringMat: THREE.MeshStandardMaterial } | null = null;
+  protected renderer: THREE.WebGLRenderer;
+  protected scene = new THREE.Scene();
+  protected camera = new THREE.PerspectiveCamera(30, 1, 0.1, 400);
+  protected controls: OrbitControls;
+  protected raf = 0;
+  protected container: HTMLElement;
+  protected onDraft: (draft: Draft | null) => void;
+  protected labels: HTMLElement[];
+  protected reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  protected disposables: { dispose(): void }[] = [];
+  protected palette: Palette;
+  protected sky: THREE.HemisphereLight;
+  protected sun: THREE.DirectionalLight;
+  protected mat: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshStandardMaterial>;
+  protected cities: Point[] | null = null; // the hint's city dots, while shown (showCities)
+  protected cityDot: { dot: THREE.CylinderGeometry; ring: THREE.CylinderGeometry; dotMat: THREE.MeshStandardMaterial; ringMat: THREE.MeshStandardMaterial } | null = null;
 
   // The current round, and how its board coordinates map onto the table.
-  private round: Round | null = null;
-  private s = 1;
-  private c: Point = [500, 500];
-  private min: Point = [0, 0]; // the board's frame (outline + margin)
-  private max: Point = [1000, 1000];
-  private bmin: Point = [0, 0]; // the outline's own bounds
-  private bmax: Point = [1000, 1000];
-  private polygons: PcPolygon[] = [];
-  private slab: THREE.Group | null = null;
+  protected round: Round | null = null;
+  protected s = 1;
+  protected c: Point = [500, 500];
+  protected min: Point = [0, 0]; // the board's frame (outline + margin)
+  protected max: Point = [1000, 1000];
+  protected bmin: Point = [0, 0]; // the outline's own bounds
+  protected bmax: Point = [1000, 1000];
+  protected polygons: PcPolygon[] = [];
+  protected slab: THREE.Group | null = null;
 
   // Drawing
-  private phase: "draw" | "reveal" = "draw";
-  private draft: Draft | null = null;
-  private dragging: 0 | 1 | null = null;
-  private draftGroup = new THREE.Group();
-  private dashes: THREE.InstancedMesh; // the drawn part of the line
-  private trail: THREE.InstancedMesh; // the line carried on across the board
-  private drawnDashes = 0;
-  private lastTick = 0;
-  private handles: THREE.Group[] = [];
-  private topPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TOP);
-  private raycaster = new THREE.Raycaster();
+  protected phase: "draw" | "reveal" = "draw";
+  protected draft: Draft | null = null;
+  protected dragging: 0 | 1 | null = null;
+  protected draftGroup = new THREE.Group();
+  protected dashes: THREE.InstancedMesh; // the drawn part of the line
+  protected trail: THREE.InstancedMesh; // the line carried on across the board
+  protected drawnDashes = 0;
+  protected lastTick = 0;
+  protected handles: THREE.Group[] = [];
+  protected topPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -TOP);
+  protected raycaster = new THREE.Raycaster();
 
   // Camera: a still drawing view, then the reveal's three-quarter view.
-  private drawView = { radius: 20, polar: 0.42, azimuth: 0 };
-  private revealView = { radius: 22, polar: 0.95, azimuth: 0.55 };
-  private cameraFrom = { radius: 20, polar: 0.42, azimuth: 0 };
-  private insets = { top: 0, bottom: 0 };
+  protected drawView = { radius: 20, polar: 0.42, azimuth: 0 };
+  protected revealView = { radius: 22, polar: 0.95, azimuth: 0.55 };
+  protected cameraFrom = { radius: 20, polar: 0.42, azimuth: 0 };
+  protected insets = { top: 0, bottom: 0, right: 0 };
 
   // Reveal
   // When the reveal / perfect cut started (performance.now() ms), or null before. Not -1:
   // an instant start is now - 10 s, which is negative right after a page load.
-  private revealStart: number | null = null;
-  private pieces: Piece[] = [];
-  private scissors: THREE.Group;
-  private scissorHalves: THREE.Group[] = [];
-  private slit: THREE.Mesh;
-  private cutFrom = new THREE.Vector3();
-  private cutTo = new THREE.Vector3();
-  private cutSpan: [Point, Point] | null = null;
+  protected revealStart: number | null = null;
+  protected pieces: Piece[] = [];
+  protected scissors: THREE.Group;
+  protected scissorHalves: THREE.Group[] = [];
+  protected slit: THREE.Mesh;
+  protected cutFrom = new THREE.Vector3();
+  protected cutTo = new THREE.Vector3();
+  protected cutSpan: [Point, Point] | null = null;
   // The perfect cut, shown on request: a dashed line and a label.
-  private perfect: THREE.Group | null = null;
-  private perfectFrom = 0; // world offsets along the cut's normal
-  private perfectTo = 0;
-  private perfectDir = new THREE.Vector3();
-  private perfectAlong = new THREE.Vector3();
-  private perfectStart: number | null = null;
-  private perfectLabel: HTMLElement;
-  private perfectLen = 0;
-  private perfectSide = 1; // which way along the normal the perfect cut lies from the player's
-  private perfectAt: number | null = null; // when it sets off by itself, before the reveal (ms)
-  private apart = 0; // how far the pieces have parted, 0..1
+  protected perfect: THREE.Group | null = null;
+  protected perfectFrom = 0; // world offsets along the cut's normal
+  protected perfectTo = 0;
+  protected perfectDir = new THREE.Vector3();
+  protected perfectAlong = new THREE.Vector3();
+  protected perfectStart: number | null = null;
+  protected perfectLabel: HTMLElement;
+  protected perfectLen = 0;
+  protected perfectSide = 1; // which way along the normal the perfect cut lies from the player's
+  protected perfectAt: number | null = null; // when it sets off by itself, before the reveal (ms)
+  protected apart = 0; // how far the pieces have parted, 0..1
   // Other players' cuts: one group per piece, so the lines ride the split.
-  private crowd: { data: Crowd; groups: THREE.Group[]; lines: THREE.InstancedMesh[]; own: { dispose(): void }[] } | null = null;
+  protected crowd: { data: object; opacity: number; groups: THREE.Group[]; lines: THREE.InstancedMesh[]; own: { dispose(): void }[] } | null = null;
   // Laid flat to show the crowd: 0 standing, 1 flat (layFlat).
-  private flat = 0;
-  private flatOn = false;
-  private flatFrom = 0;
-  private flatAt = 0;
-  private standView = { radius: 22, polar: 0.95, azimuth: 0.55 }; // where the camera was, to go back to
-  private flatView = { radius: 20, polar: 0.42, azimuth: 0 };
-  private standTurning = false;
-  private crowdStart: number | null = null; // when it came on, or null while it's off
-  private crowdEnd: number | null = null; // when it starts to go, or null to stay
-  private crowdKey: HTMLElement | null = null;
-  private crowdShown = 0; // 0..1, as the lines and their key fade
-  private target = 0.5;
-  private shares: [number, number] = [0, 0];
-  private onRevealDone: (() => void) | null = null;
-  private revealDone = false;
+  protected flat = 0;
+  protected flatOn = false;
+  protected flatAtOnce = false; // no movement: a board shown finished
+  protected flatFrom = 0;
+  protected flatAt = 0;
+  protected standView = { radius: 22, polar: 0.95, azimuth: 0.55 }; // where the camera was, to go back to
+  protected flatView = { radius: 20, polar: 0.42, azimuth: 0 };
+  protected standTurning = false;
+  protected crowdStart: number | null = null; // when it came on, or null while it's off
+  protected crowdEnd: number | null = null; // when it starts to go, or null to stay
+  protected crowdKey: HTMLElement | null = null;
+  protected crowdShown = 0; // 0..1, as the lines and their key fade
+  protected target = 0.5;
+  protected shares: [number, number] = [0, 0];
+  protected onRevealDone: (() => void) | null = null;
+  protected revealDone = false;
   // The cities' names, labelled once a round is settled (showCityNames): the label
   // elements, the names, and where each sits (worked out once per reveal).
-  private cityLabels: HTMLElement[] = [];
-  private cityLeaders: HTMLElement[] = []; // thin lines from a city to a name placed further out
-  private citySpots: ([number, number] | null)[] = []; // each name's offset from its city last frame (placeCityLabels)
-  private cityNames: string[] | null = null;
-  private cityAnchors: { piece: number; rest: THREE.Vector3; tall: number }[] | null = null;
-  private revealLine: Line | null = null;
+  protected cityLabels: HTMLElement[] = [];
+  protected cityLeaders: HTMLElement[] = []; // thin lines from a city to a name placed further out
+  protected citySpots: ([number, number] | null)[] = []; // each name's offset from its city last frame (placeCityLabels)
+  protected cityNames: string[] | null = null;
+  protected cityAnchors: { piece: number; rest: THREE.Vector3; tall: number }[] | null = null;
+  protected revealLine: Line | null = null;
 
   constructor(container: HTMLElement, labels: HTMLElement[], perfectLabel: HTMLElement, onDraft: (draft: Draft | null) => void, theme: Theme = "light") {
     this.palette = PALETTES[theme];
@@ -433,13 +440,13 @@ export class SliceScene {
   }
 
   /** The dots on the two pieces: the hint's, and on the flat country the named cities too. */
-  private layDots() {
+  protected layDots() {
     const cities = this.flat > 0 && this.cityNames ? (this.round?.cities ?? null) : this.cities;
     for (const piece of this.pieces) this.placeCityDots(piece.group, piece.holds, cities);
   }
 
   /** (Re)lay the city dots on one slab or piece: the ones `keep` accepts. */
-  private placeCityDots(group: THREE.Group, keep: (p: Point) => boolean, cities = this.cities) {
+  protected placeCityDots(group: THREE.Group, keep: (p: Point) => boolean, cities = this.cities) {
     for (const old of group.children.filter((c) => c.userData.city)) group.remove(old);
     if (!cities) return;
     if (!this.cityDot) {
@@ -482,7 +489,7 @@ export class SliceScene {
   /** The two pieces' share labels, over each piece's middle. They come first: if the two
    *  would touch (a cut close to the crowded part, Japan), each slides further into its
    *  own piece, along the way the pieces parted on screen, until they're clear. */
-  private placeShareLabels(count: number) {
+  protected placeShareLabels(count: number) {
     const box = this.renderer.domElement.getBoundingClientRect();
     const toScreen = (v: THREE.Vector3) => {
       const p = v.clone().project(this.camera);
@@ -531,7 +538,7 @@ export class SliceScene {
 
   /** Where each city's name hangs: on whichever piece holds the city, just above the
    *  tallest column near it, so the name reads as labelling that tower of people. */
-  private anchorCities() {
+  protected anchorCities() {
     const cities = this.round?.cities ?? [];
     const line = this.revealLine;
     if (!line || !this.pieces.length) return [];
@@ -558,7 +565,12 @@ export class SliceScene {
    *  frame's spot while it's still clear, so it doesn't hop as the view turns; with no clear
    *  spot within CITY_REACH, the name goes and a dot stays on the city. The share labels and
    *  the perfect cut's label never move for a name. */
-  private placeCityLabels() {
+  /** Points on the board no name may cover: none here, Ripple's pins. */
+  protected keepClear(): { at: THREE.Vector3; px: number }[] {
+    return [];
+  }
+
+  protected placeCityLabels() {
     const show = !!this.cityNames && this.revealDone && this.phase === "reveal";
     const hide = (i: number) => {
       this.cityLabels[i].style.opacity = "0";
@@ -598,6 +610,10 @@ export class SliceScene {
     const anchors = (this.cityAnchors ?? []).map((a) => (this.pieces[a.piece] ? project(a.rest.clone().add(this.pieces[a.piece].group.position).setY(TOP + a.tall * (1 - this.flat))) : null));
     // The perfect cut's label counts from the moment it's asked for, before it has faded in.
     const taken: Rect[] = [...this.labels.filter((el) => Number(el.style.opacity || 0) > 0.05), ...(this.perfectStart !== null && !this.crowdShown ? [this.perfectLabel] : []), ...(this.crowdKey && this.crowdShown ? [this.crowdKey] : [])].map(rectOf);
+    for (const { at, px } of this.keepClear()) {
+      const p = project(at);
+      taken.push({ x0: p.x - px, y0: p.y - px, x1: p.x + px, y1: p.y + px });
+    }
     const leaders: Seg[] = [];
     // No room for the name: the dot stays, unless it would sit on a label (the leader's own dot,
     // on a line of no length).
@@ -613,7 +629,7 @@ export class SliceScene {
     this.cityLabels.forEach((el, i) => {
       const a = anchors[i];
       if (!a || !this.cityNames?.[i]) return hide(i);
-      if (a.z >= 1 || a.x < 0 || a.x > box.width || a.y < this.insets.top || a.y > box.height - this.insets.bottom) return hide(i);
+      if (a.z >= 1 || a.x < 0 || a.x > box.width - this.insets.right || a.y < this.insets.top || a.y > box.height - this.insets.bottom) return hide(i);
       const w = el.offsetWidth;
       const h = el.offsetHeight;
       // Other cities' towers stay uncovered too.
@@ -640,7 +656,7 @@ export class SliceScene {
       };
       const clear = (off: [number, number], overTowers = false) => {
         const r = rectAt(off);
-        if (r.x0 < 4 || r.x1 > box.width - 4 || r.y0 < this.insets.top || r.y1 > box.height - this.insets.bottom) return false;
+        if (r.x0 < 4 || r.x1 > box.width - this.insets.right - 4 || r.y0 < this.insets.top || r.y1 > box.height - this.insets.bottom) return false;
         if (taken.some((t) => overlaps(r, t)) || leaders.some((l) => segHitsRect(l, r))) return false;
         if (!overTowers && others.some((t) => overlaps(r, t))) return false;
         const seg = leaderTo(off);
@@ -674,7 +690,7 @@ export class SliceScene {
   }
 
   /** Give a material its palette colour, and remember the role for setTheme. */
-  private tint<M extends THREE.MeshBasicMaterial | THREE.MeshStandardMaterial>(material: M, role: Role): M {
+  protected tint<M extends THREE.MeshBasicMaterial | THREE.MeshStandardMaterial>(material: M, role: Role): M {
     material.userData.role = role;
     material.color.set(this.palette[role]);
     return material;
@@ -682,7 +698,7 @@ export class SliceScene {
 
   /** Marks a part of the perfect cut's dark edge: shown only when the palette asks for
    *  it (setTheme flips it). */
-  private edged<T extends THREE.Object3D>(object: T): T {
+  protected edged<T extends THREE.Object3D>(object: T): T {
     object.userData.inkEdge = true;
     object.visible = this.palette.inkEdged;
     // Drawn first and without writing depth, so the light line on top always shows in
@@ -720,7 +736,7 @@ export class SliceScene {
 
   /** Paper scissors: two steel blades on a pivot with coral handles. Local +x is
    *  where the tips point; each half opens around the pivot (y axis). */
-  private makeScissors(): THREE.Group {
+  protected makeScissors(): THREE.Group {
     const steel = this.tint(new THREE.MeshStandardMaterial({ metalness: 0.85, roughness: 0.25 }), "steel");
     const grip = this.tint(new THREE.MeshStandardMaterial({ roughness: 0.45 }), "coral");
     const blade = new THREE.Shape([new THREE.Vector2(0, -0.06), new THREE.Vector2(1.05, 0), new THREE.Vector2(0, 0.06)]);
@@ -753,16 +769,16 @@ export class SliceScene {
 
   // --- Mapping between the board (0..1000, y down) and the table (x, z) ---
 
-  private toWorld([bx, by]: Point, y = TOP): THREE.Vector3 {
+  protected toWorld([bx, by]: Point, y = TOP): THREE.Vector3 {
     return new THREE.Vector3((bx - this.c[0]) * this.s, y, (by - this.c[1]) * this.s);
   }
 
-  private toBoard(v: THREE.Vector3): Point {
+  protected toBoard(v: THREE.Vector3): Point {
     return [v.x / this.s + this.c[0], v.z / this.s + this.c[1]];
   }
 
   /** A line's offset measured on the table (world units, from the table's centre). */
-  private worldOffset(line: Line): number {
+  protected worldOffset(line: Line): number {
     return this.s * (line.offset - dot(this.c, line.normal));
   }
 
@@ -799,7 +815,7 @@ export class SliceScene {
     this.setDraft(null);
   }
 
-  private extrude(polys: PcPolygon[], topRole: Role): THREE.Group {
+  protected extrude(polys: PcPolygon[], topRole: Role): THREE.Group {
     const shapes: THREE.Shape[] = [];
     for (const poly of polys) {
       const ring = (r: Point[]) => {
@@ -826,6 +842,7 @@ export class SliceScene {
     const side = this.tint(new THREE.MeshStandardMaterial({ roughness: 0.7, metalness: 0 }), "side");
     this.disposables.push(geo, top, side);
     const mesh = new THREE.Mesh(geo, [top, side]);
+    mesh.renderOrder = -2; // first, so Ripple can tint its top before anything stands on it
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     const group = new THREE.Group();
@@ -833,12 +850,18 @@ export class SliceScene {
     return group;
   }
 
+  /** Width against height, leaving out what a card beside the board covers. */
+  protected freeAspect() {
+    const w = this.container.clientWidth || 1;
+    return (this.camera.aspect || 1) * Math.max(0.3, (w - this.insets.right) / w);
+  }
+
   /** Camera distances that fit the country into the free band between the interface
    *  at the top and the card at the bottom (`insets`), for the drawing view and the reveal. */
-  private fitViews() {
+  protected fitViews() {
     const w = (this.max[0] - this.min[0]) * this.s;
     const h = (this.max[1] - this.min[1]) * this.s;
-    const aspect = this.camera.aspect || 1;
+    const aspect = this.freeAspect();
     const screenH = this.container.clientHeight || 1;
     const free = Math.max(0.3, (screenH - this.insets.top - this.insets.bottom) / screenH);
     const v = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * free); // the band's half-angle
@@ -868,7 +891,7 @@ export class SliceScene {
     fog.far = fog.near + 70;
   }
 
-  private setCamera(view: { radius: number; polar: number; azimuth: number }) {
+  protected setCamera(view: { radius: number; polar: number; azimuth: number }) {
     const p = new THREE.Vector3().setFromSphericalCoords(view.radius, view.polar, view.azimuth);
     this.camera.position.copy(p);
     this.camera.lookAt(0, TOP * 0.5, 0);
@@ -876,26 +899,28 @@ export class SliceScene {
   }
 
   /** The drawing view, held still. */
-  private holdCamera() {
+  protected holdCamera() {
     this.setCamera(this.drawView);
   }
 
   /** Screen space covered by the interface (px): the country is framed between them. */
-  setInsets(insets: { top: number; bottom: number }) {
-    if (insets.top === this.insets.top && insets.bottom === this.insets.bottom) return;
+  setInsets(insets: { top: number; bottom: number; right: number }) {
+    if (insets.top === this.insets.top && insets.bottom === this.insets.bottom && insets.right === this.insets.right) return;
     this.insets = insets;
     this.resize();
   }
 
-  private resize() {
+  protected resize() {
     const { clientWidth: w, clientHeight: h } = this.container;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     // Centre the picture in the free band rather than the screen: shift the view so the
-    // camera's centre lands halfway between the top interface and the bottom card.
+    // camera's centre lands halfway between the top interface and the bottom card (and left of
+    // a card at the side).
     const shift = (this.insets.top - this.insets.bottom) / 2;
-    if (shift) this.camera.setViewOffset(w, h, 0, -shift, w, h);
+    const aside = this.insets.right / 2;
+    if (shift || aside) this.camera.setViewOffset(w, h, aside, -shift, w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     if (this.round) this.fitViews();
@@ -903,7 +928,7 @@ export class SliceScene {
 
   // --- Drawing the cut ---
 
-  private boardPoint(e: PointerEvent): Point | null {
+  protected boardPoint(e: PointerEvent): Point | null {
     const r = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
     this.raycaster.setFromCamera(ndc, this.camera);
@@ -913,15 +938,18 @@ export class SliceScene {
     return [Math.min(this.max[0], Math.max(this.min[0], bx)), Math.min(this.max[1], Math.max(this.min[1], by))];
   }
 
-  private screenOf(p: Point): THREE.Vector2 {
+  protected screenOf(p: Point): THREE.Vector2 {
     const v = this.toWorld(p).project(this.camera);
     const r = this.renderer.domElement.getBoundingClientRect();
     return new THREE.Vector2(((v.x + 1) / 2) * r.width, ((1 - v.y) / 2) * r.height);
   }
 
-  private down = (e: PointerEvent) => {
+  protected down = (e: PointerEvent) => {
     sound.wake();
-    if (this.phase !== "draw") return;
+    if (this.phase === "draw") this.press(e);
+  };
+
+  protected press(e: PointerEvent) {
     const p = this.boardPoint(e);
     if (!p) return;
     const r = this.renderer.domElement.getBoundingClientRect();
@@ -936,22 +964,30 @@ export class SliceScene {
       this.setDraft([p, p]);
     }
     this.renderer.domElement.setPointerCapture(e.pointerId);
+  }
+
+  protected move = (e: PointerEvent) => {
+    if (this.phase === "draw" && this.dragging !== null && this.draft) this.drag(e);
   };
 
-  private move = (e: PointerEvent) => {
-    if (this.phase !== "draw" || this.dragging === null || !this.draft) return;
+  protected drag(e: PointerEvent) {
+    if (!this.draft) return;
     const p = this.boardPoint(e);
     if (!p) return;
     this.setDraft(this.dragging === 0 ? [p, this.draft[1]] : [this.draft[0], p]);
-  };
+  }
 
-  private up = () => {
+  protected up = () => {
     if (this.dragging === null) return;
     this.dragging = null;
-    if (this.draft && this.screenOf(this.draft[0]).distanceTo(this.screenOf(this.draft[1])) < MIN_CUT_PX) this.setDraft(null);
+    this.release();
   };
 
-  private setDraft(draft: Draft | null) {
+  protected release() {
+    if (this.draft && this.screenOf(this.draft[0]).distanceTo(this.screenOf(this.draft[1])) < MIN_CUT_PX) this.setDraft(null);
+  }
+
+  protected setDraft(draft: Draft | null) {
     this.draft = draft;
     this.onDraft(draft);
     const long = draft && Math.hypot(draft[1][0] - draft[0][0], draft[1][1] - draft[0][1]) > 1e-6;
@@ -983,7 +1019,7 @@ export class SliceScene {
 
   /** Dashes from `a` to `b`, the pattern anchored at `anchor` so it never crawls while
    *  an end is dragged. Returns how many were laid. */
-  private layDashes(mesh: THREE.InstancedMesh, a: THREE.Vector3, b: THREE.Vector3, anchor: THREE.Vector3, width: number): number {
+  protected layDashes(mesh: THREE.InstancedMesh, a: THREE.Vector3, b: THREE.Vector3, anchor: THREE.Vector3, width: number): number {
     const dir = b.clone().sub(a);
     const len = dir.length();
     if (len < 1e-6) {
@@ -1120,7 +1156,7 @@ export class SliceScene {
   /** The perfect cut at the player's angle, hidden until showPerfect: ink dashes on the
    *  slab like the player's "cut here" line. It
    *  rides with whichever piece it falls in, as far as the pieces have parted. */
-  private buildPerfect(line: Line, perfect: Line, n: THREE.Vector3) {
+  protected buildPerfect(line: Line, perfect: Line, n: THREE.Vector3) {
     const span = segmentInBox(perfect, this.bmin, this.bmax);
     if (!span) return;
     const len = this.toWorld(span[0]).distanceTo(this.toWorld(span[1]));
@@ -1177,7 +1213,7 @@ export class SliceScene {
     this.perfectLabel.style.opacity = "0";
   }
 
-  private animatePerfect(now: number) {
+  protected animatePerfect(now: number) {
     if (this.perfectAt !== null && now >= this.perfectAt) {
       this.perfectAt = null;
       this.showPerfect();
@@ -1199,7 +1235,7 @@ export class SliceScene {
 
   /** The perfect cut's label floats above its line, at whichever spot along it
    *  (middle or towards either end) sits furthest from the `clearOf` labels now showing. */
-  private placeLineLabel(label: HTMLElement, centre: THREE.Vector3, along: THREE.Vector3, len: number, clearOf: HTMLElement[]) {
+  protected placeLineLabel(label: HTMLElement, centre: THREE.Vector3, along: THREE.Vector3, len: number, clearOf: HTMLElement[]) {
     const y = TOP + 0.45;
     const others = clearOf.filter((el) => Number(el.style.opacity || 0) > 0.05).map((el) => el.getBoundingClientRect());
     const box = this.renderer.domElement.getBoundingClientRect();
@@ -1210,7 +1246,7 @@ export class SliceScene {
       const v = centre.clone().addScaledVector(along, f * len).setY(y).project(this.camera);
       const at = new THREE.Vector2(((v.x + 1) / 2) * box.width, ((1 - v.y) / 2) * box.height);
       fallback ??= at;
-      if (at.x < 60 || at.x > box.width - 60 || at.y < this.insets.top || at.y > box.height - this.insets.bottom) continue; // keep it clear of the interface
+      if (at.x < 60 || at.x > box.width - this.insets.right - 60 || at.y < this.insets.top || at.y > box.height - this.insets.bottom) continue; // keep it clear of the interface
       const gap = Math.min(...others.map((o) => Math.hypot(at.x - (o.left + o.width / 2 - box.left), at.y - (o.top + o.height / 2 - box.top))));
       if (gap > bestGap) {
         bestGap = gap;
@@ -1231,7 +1267,7 @@ export class SliceScene {
         });
       for (let i = 0; i < 30 && hits(); i++) best.y -= 4;
       // Never over the chips, the card or the screen's edge.
-      best.x = Math.min(Math.max(best.x, w), box.width - w);
+      best.x = Math.min(Math.max(best.x, w), box.width - this.insets.right - w);
       best.y = Math.min(Math.max(best.y, this.insets.top + h), box.height - this.insets.bottom - h);
       label.style.transform = `translate(-50%, -50%) translate(${best.x}px, ${best.y}px)`;
     }
@@ -1300,6 +1336,7 @@ export class SliceScene {
     }
     this.crowd = {
       data,
+      opacity: THREE.MathUtils.lerp(...CROWD_OPACITY, clamp01(data.cuts.length / CROWD_LINES)),
       groups,
       lines,
       own: [geo, thin, ...lines],
@@ -1329,15 +1366,19 @@ export class SliceScene {
    *  the pieces close up, the player's own cut is drawn across, and the camera looks down from
    *  above, then goes back to where it was. Only once the reveal has played (before it, the
    *  country is flat already). */
-  private layFlat(now: number) {
-    const on = this.revealDone && this.crowd !== null && this.crowdStart !== null && (this.crowdEnd === null || now < this.crowdEnd);
+  protected wantsFlat(now: number): boolean {
+    return this.revealDone && this.crowd !== null && this.crowdStart !== null && (this.crowdEnd === null || now < this.crowdEnd);
+  }
+
+  protected layFlat(now: number) {
+    const on = this.wantsFlat(now);
     if (on !== this.flatOn) {
       const p = this.camera.position;
       const here = { radius: p.length(), polar: Math.acos(p.y / p.length()), azimuth: Math.atan2(p.x, p.z) };
       if (on && this.flat === 0) {
         this.standView = here;
         this.standTurning = this.controls.autoRotate;
-        this.flatView = { ...this.drawView };
+        this.flatView = this.flatFrame();
       } else if (!on && this.flat === 1) this.flatView = here; // wherever the player has turned it
       // The short way round.
       const turn = this.standView.azimuth - this.flatView.azimuth;
@@ -1348,7 +1389,7 @@ export class SliceScene {
     }
     const to = on ? 1 : 0;
     if (this.flat === to) return;
-    const k = this.reduced ? 1 : clamp01((now - this.flatAt) / 1000 / FLAT_SECONDS);
+    const k = this.reduced || this.flatAtOnce ? 1 : clamp01((now - this.flatAt) / 1000 / FLAT_SECONDS);
     const was = this.flat;
     this.flat = k >= 1 ? to : THREE.MathUtils.lerp(this.flatFrom, to, easeInOut(k));
     if (was === 0 || this.flat === 0) this.layDots();
@@ -1381,7 +1422,12 @@ export class SliceScene {
     this.controls.autoRotate = this.flat === 0 && this.standTurning;
   }
 
-  private dropCrowd() {
+  /** Where the camera looks down from while the country lies flat. */
+  protected flatFrame() {
+    return { ...this.drawView };
+  }
+
+  protected dropCrowd() {
     for (const g of this.crowd?.groups ?? []) this.scene.remove(g);
     for (const d of this.crowd?.own ?? []) d.dispose();
     this.crowd = null;
@@ -1389,12 +1435,12 @@ export class SliceScene {
     this.fadeKey(0);
   }
 
-  private fadeKey(shown: number) {
+  protected fadeKey(shown: number) {
     this.crowdShown = shown;
     if (this.crowdKey) this.crowdKey.style.opacity = String(shown);
   }
 
-  private animateCrowd(now: number) {
+  protected animateCrowd(now: number) {
     const crowd = this.crowd;
     if (!crowd || this.crowdStart === null) return;
     const t = (now - this.crowdStart) / 1000;
@@ -1412,12 +1458,12 @@ export class SliceScene {
     });
     for (const mesh of crowd.lines) {
       mesh.count = Math.ceil(mesh.userData.total * ease(t / CROWD.lines));
-      (mesh.material as THREE.MeshBasicMaterial).opacity = THREE.MathUtils.lerp(...CROWD_OPACITY, clamp01(crowd.data.cuts.length / CROWD_LINES)) * shown;
+      (mesh.material as THREE.MeshBasicMaterial).opacity = crowd.opacity * shown;
     }
     this.fadeKey(clamp01(t / 0.3) * shown);
   }
 
-  private columns(points: PeoplePoint[], heaviest: number, footprint: number, role: Role, piece: Piece): THREE.InstancedMesh {
+  protected columns(points: PeoplePoint[], heaviest: number, footprint: number, role: Role, piece: Piece): THREE.InstancedMesh {
     const geo = new THREE.BoxGeometry(footprint, 1, footprint);
     geo.translate(0, 0.5, 0);
     const mat = this.tint(new THREE.MeshStandardMaterial({ roughness: 0.55 }), role);
@@ -1439,7 +1485,7 @@ export class SliceScene {
     return mesh;
   }
 
-  private animateReveal(now: number) {
+  protected animateReveal(now: number) {
     if (this.revealStart === null) return;
     const t = (now - this.revealStart) / 1000;
     if (t < 0) {
@@ -1518,7 +1564,7 @@ export class SliceScene {
     }
   }
 
-  private clearReveal() {
+  protected clearReveal() {
     this.dropCrowd();
     this.flat = 0;
     this.flatOn = false;
@@ -1544,7 +1590,7 @@ export class SliceScene {
    *  loading state: the scene being created isn't the same as something on screen). */
   onShown: (() => void) | null = null;
 
-  private loop = () => {
+  protected loop = () => {
     this.raf = requestAnimationFrame(this.loop);
     if (document.hidden) return;
     const now = performance.now();

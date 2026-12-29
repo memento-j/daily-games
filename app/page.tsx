@@ -8,6 +8,7 @@ import DownstreamStatus from "./DownstreamStatus";
 import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
 import { HomePeeker, TodayProgress } from "./HomeToday";
 import WhenOpen from "@/components/WhenOpen";
+import CircleStatus, { CircleNewTag } from "./CircleStatus";
 import FractionStatus, { FractionNewTag } from "./FractionStatus";
 import SliceStatus from "./SliceStatus";
 import Reveal from "./Reveal";
@@ -131,9 +132,19 @@ export default function Home() {
                 </a>
               </div>
 
-              {/* Two across on a phone with a third tile the full width under them; three across on a
-                  desktop. A fourth game makes it two by two everywhere. */}
-              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:has-[>:nth-child(3)]:grid-cols-3 lg:gap-6 lg:has-[>:nth-child(4)]:grid-cols-2 [&>:nth-child(3):last-child]:max-lg:col-span-2">
+              {/* Two by two everywhere, the newest game first (developer's call, 2026-12-29). */}
+              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:gap-6">
+                <GameTile
+                  href="/slice/?mode=circle"
+                  name="Ripple"
+                  tag={<CircleNewTag />}
+                  game="circle"
+                  alt="A Ripple board: France with a coral circle around half its population, and the smallest such circle in gold"
+                  ground="bg-mat"
+                  status={<CircleStatus />}
+                  peek="home-card-slice"
+                  delay={600}
+                />
                 <GameTile
                   href="/slice/"
                   name="Slice"
@@ -142,7 +153,18 @@ export default function Home() {
                   ground="bg-mat"
                   status={<SliceStatus />}
                   peek="home-card-slice"
-                  delay={600}
+                  delay={690}
+                />
+                <GameTile
+                  href="/slice/?mode=fraction"
+                  name="Slice Fraction"
+                  tag={<FractionNewTag />}
+                  game="fraction"
+                  alt="A Slice Fraction board: Japan cut so its south-west holds a quarter of the population"
+                  ground="bg-mat"
+                  status={<FractionStatus />}
+                  peek="home-card-slice"
+                  delay={780}
                 />
                 <GameTile
                   href="/downstream/"
@@ -152,21 +174,8 @@ export default function Home() {
                   ground="bg-sea"
                   status={<DownstreamStatus />}
                   peek="home-card-downstream"
-                  delay={690}
+                  delay={870}
                 />
-                <WhenOpen mode="fraction">
-                  <GameTile
-                    href="/slice/?mode=fraction"
-                    name="Slice Fraction"
-                    tag={<FractionNewTag />}
-                    game="fraction"
-                    alt="A Slice Fraction board: Japan cut so its south-west holds a quarter of the population"
-                    ground="bg-mat"
-                    status={<FractionStatus />}
-                    peek="home-card-slice"
-                    delay={780}
-                  />
-                </WhenOpen>
               </ul>
             </div>
           </div>
@@ -189,6 +198,12 @@ export default function Home() {
               <WhenOpen mode="fraction">
                 <a className={LINK} href="/slice/?mode=fraction">
                   Play Slice Fraction
+                  {ARROW}
+                </a>
+              </WhenOpen>
+              <WhenOpen mode="circle">
+                <a className={LINK} href="/slice/?mode=circle">
+                  Play Ripple
                   {ARROW}
                 </a>
               </WhenOpen>
@@ -312,20 +327,18 @@ export default function Home() {
 }
 
 /** One of today's games: its picture, its name and line, and today's status. A linked card (it lifts on hover). */
-function GameTile(props: { href: string; name: string; tag?: React.ReactNode; game: "slice" | "downstream" | "fraction"; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
+function GameTile(props: { href: string; name: string; tag?: React.ReactNode; game: "slice" | "downstream" | "fraction" | "circle"; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
   return (
     <li className="home-rise" style={{ "--d": `${props.delay}ms` } as React.CSSProperties}>
       <a
         href={props.href}
-        // The third tile runs the full width under the first two on a phone or tablet: a shallower picture.
-        data-wide={props.game === "fraction" ? "" : undefined}
-        className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-card`}
+        className={`card home-card ${props.peek} group relative flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-card`}
       >
-        <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1] group-data-wide:max-lg:aspect-[2/1] sm:group-data-wide:max-lg:aspect-[5/2]`}>
+        <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
           <TileArt game={props.game} alt={props.alt} />
         </span>
-        <span className="flex flex-col gap-1 px-4 py-3 sm:gap-1.5 sm:px-5 sm:py-4">
-          <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] sm:text-2xl">
+        <span className="flex flex-col gap-1 px-4 py-3 max-[359px]:px-3 sm:gap-1.5 sm:px-5 sm:py-4">
+          <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] max-[359px]:text-lg sm:text-2xl">
             {props.name}
             <Dot />
             {props.tag}

@@ -11,11 +11,11 @@ import { isOpen, MODES, type SliceMode } from "@/games/slice/modes";
 import { useTodayResult } from "@/games/slice/useTodayResult";
 
 export default function ModeTabs({ current }: { current: SliceMode }) {
-  const fraction = useTodayResult(MODES.fraction);
+  const played = { classic: useTodayResult(MODES.classic), fraction: useTodayResult(MODES.fraction), circle: useTodayResult(MODES.circle) };
   const open = Object.values(MODES).filter((mode) => isOpen(mode, getPuzzleNumber()));
   if (open.length < 2) return null;
   return (
-    <nav aria-label="Ways to play Slice" className="pointer-events-auto mt-3 flex w-fit rounded-full bg-card p-1 shadow-card">
+    <nav aria-label="Ways to play Slice" className="pointer-events-auto mt-3 [@media(max-height:600px)]:mt-1.5 flex w-fit rounded-full bg-card p-1 shadow-card">
       {open.map((mode) => {
         const on = mode.id === current.id;
         return (
@@ -24,12 +24,12 @@ export default function ModeTabs({ current }: { current: SliceMode }) {
             href={mode.path}
             aria-current={on ? "page" : undefined}
             onClick={() => !on && track("slice_mode_selected", { mode: mode.id })}
-            className={`relative flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1.5 ${
+            className={`relative flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] max-[359px]:gap-1 max-[359px]:px-2.5 font-semibold whitespace-nowrap transition-colors duration-150 after:absolute after:inset-x-0 after:-inset-y-1.5 ${
               on ? "bg-ink text-card" : "text-ink-soft hover:text-ink"
             }`}
           >
             {mode.name}
-            {mode.id === "fraction" && !on && fraction?.stats.played === 0 && <NewTag />}
+            {mode.id !== "classic" && played[mode.id]?.stats.played === 0 && <NewTag />}
           </a>
         );
       })}

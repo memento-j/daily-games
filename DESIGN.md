@@ -505,6 +505,8 @@ The first view, in order (developer's call, 2026-11-04): the score, the compact 
 
 After a round's reveal and on the summary, two small chips under the question: **Cities** and **Perfect cut** (both on by default), plus **Similar cuts by others** (off, and only there when someone else has cut at a similar angle). Off is a card pill in ink-soft; on is an ink pill with a drawn tick, so state isn't colour alone. They sit in the top block, so the board is framed below them and no label reaches them. The percentage labels have no chip: they're the result. The crowd has its moment as the round settles and then goes, so the settled board never carries every layer at once: other players' cuts are hairlines in slate ink (at most 40), the perfect cut is ink dashes, the player's cut is coral dashes. While they're up, a card-pill key under the chips (in the chips' place before they appear) draws each line as it is on the board: You, Others at your angle, Perfect cut; the perfect cut's own label waits until they go. Lines are never blue, which is water's.
 
+**Ripple** uses the same chips and key: Cities, Smallest circle, Taps by others. The player's circle is coral with a faint coral fill, the smallest is gold (`--color-gold`, with a dark edge on the board) and other players' taps are small paper dots ringed in ink. Gold means only that one thing, and only as a mark, line or bar: gold text on a card fails contrast.
+
 ### Slice's round strips
 
 Each round in the breakdown is the share picture's strip: the whole strip is the country's population, tinted to the share the cut took, a dashed coral line for the cut, an ink tick with a notch for the aim. Score left, country and "47.7% · aim 50%" above the strip. Tapping a round shows it on the board.

@@ -15,6 +15,7 @@ UCDB_LAYER = "GHSL_UCDB_THEME_GENERAL_CHARACTERISTICS_GLOBE_R2024A"
 OUT_DIR = HERE / "out"
 PUZZLE_DIR = HERE.parent.parent / "public" / "data" / "slice"
 FRACTION_DIR = HERE.parent.parent / "public" / "data" / "slice-fraction"
+CIRCLE_DIR = HERE.parent.parent / "public" / "data" / "slice-circle"
 
 # --- The hint's cities (top_cities) ---
 HINT_CITIES = 3  # by 2025 population of their urban centre (generate.py top_cities)
@@ -132,6 +133,18 @@ FRACTION_FIRST_DAY = 70
 # of each other. Both modes share one pool, so Fraction's gaps are shorter than Classic's.
 FRACTION_REUSE_DAYS = 14
 FRACTION_CLASSIC_GAP = 4
+
+# --- Ripple (circles.py) ---
+# Classic's puzzle number on Ripple's first day (lib/daily.ts FIRST_DAY): 29 December 2026.
+CIRCLE_FIRST_DAY = 70
+CIRCLE_TILE = "France"  # on the homepage tile with its smallest circle drawn, so never a puzzle
+CIRCLE_ROUNDS = 2  # countries a day (one until 2026-12-29: a second is a fresh chance for a new player)
+CIRCLE_REUSE_DAYS = 14  # at least; the generator takes whatever has rested longest
+CIRCLE_OTHER_GAP = 1  # days kept clear of the same country in Classic or Fraction
+# A country is left out if an obvious tap scores this much or more (95 by width is 90 by area)...
+CIRCLE_OBVIOUS = 95
+# ...or if a tap SLIP_PX off the perfect spot scores less than this on average.
+CIRCLE_SLIP = 80
 # Natural Earth's short names, as a sentence says them ("Cut off a third of
 # the Philippines' people").
 DISPLAY_NAMES = {

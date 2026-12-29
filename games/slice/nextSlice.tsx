@@ -62,3 +62,30 @@ export function useNextFraction(card: boolean): NextUpItem | null {
     icon: card ? <Slab cut={FRACTION_CUT} className="size-8" /> : <SlabOutline cut={FRACTION_CUT} />,
   };
 }
+
+function Ring({ card }: { card: boolean }) {
+  return (
+    <svg viewBox="0 0 32 32" className={card ? "size-8" : "size-6"} aria-hidden="true">
+      {card && <path d="M6 9.5 14 5l12 4.5-1.5 11L17 27 6.5 22.5Z" transform="translate(0 1.6)" fill="var(--color-slab-side)" />}
+      <path d="M6 9.5 14 5l12 4.5-1.5 11L17 27 6.5 22.5Z" fill={card ? "var(--color-slab)" : "var(--color-mat)"} stroke={card ? "none" : "currentColor"} strokeWidth="2" strokeLinejoin="round" className="text-ink-faint" />
+      <circle cx="18.5" cy="14.5" r="7.5" fill="var(--color-coral)" fillOpacity="0.18" stroke="var(--color-coral)" strokeWidth="2.2" />
+      <circle cx="18.5" cy="14.5" r="1.8" fill="var(--color-coral)" />
+    </svg>
+  );
+}
+
+/** Ripple, once it has started and until today's is played. */
+export function useNextCircle(card: boolean): NextUpItem | null {
+  const today = useTodayResult(MODES.circle);
+  if (!today || today.number < 1 || today.result) return null;
+  return {
+    to: "slice_circle",
+    href: MODES.circle.path,
+    fullLoad: true,
+    tone: SLICE_TONE,
+    title: "Ripple",
+    isNew: today.stats.played === 0,
+    description: "Two countries. How small a circle can hold half the population?",
+    icon: <Ring card={card} />,
+  };
+}

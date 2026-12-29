@@ -254,7 +254,7 @@ def urban_centres():
     its centre point (lon, lat). Read once."""
     global _centres
     if _centres is None:
-        stats = gpd.read_file(UCDB_GPKG, layer=UCDB_LAYER, columns=["ID_UC_G0", "GC_UCN_MAI_2025", "GC_CNT_GAD_2025", "GC_POP_TOT_2025"], ignore_geometry=True)
+        stats = gpd.read_file(UCDB_GPKG, layer=UCDB_LAYER, columns=["ID_UC_G0", "GC_UCN_MAI_2025", "GC_CNT_GAD_2025", "GC_POP_TOT_2025", "GC_UCM_CAP"], ignore_geometry=True)
         # The centres' "LON"/"LAT" fields are Mollweide metres, so use the point geometry.
         points = gpd.read_file(UCDB_GPKG, layer="UC_centroids", columns=["ID_UC_G0"]).to_crs("EPSG:4326")
         _centres = points.merge(stats, on="ID_UC_G0")

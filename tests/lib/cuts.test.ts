@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { loadCuts, rememberOwnCuts } from "../../lib/cuts";
+import { loadCuts, loadTaps, rememberOwnCuts } from "../../lib/cuts";
 
 beforeEach(() => {
   const kept = new Map<string, string>();
@@ -15,4 +15,15 @@ it("leaves this device's own cuts out of other players'", async () => {
   vi.stubGlobal("fetch", vi.fn(reply));
   expect((await loadCuts("JP", "half"))?.cuts).toEqual([theirs]);
   expect((await loadCuts("FR", "half"))?.cuts).toEqual([mine, theirs]); // the same line on another country
+});
+
+it("reads Ripple's taps, without this device's own or anything malformed", async () => {
+  const mine = { x: 512.3, y: 380.1 };
+  const theirs = { x: 500, y: 400.5 };
+  rememberOwnCuts([{ country: "ZA", mode: "circle", ...mine }]);
+  const reply = () => Promise.resolve(new Response(JSON.stringify({ total: 4, cuts: [mine, theirs, { x: 3 }, null] }), { headers: { "content-type": "application/json" } }));
+  const fetched = vi.fn(reply);
+  vi.stubGlobal("fetch", fetched);
+  expect((await loadTaps("ZA"))?.cuts).toEqual([theirs]);
+  expect(String((fetched.mock.calls as unknown[][])[0][0])).toContain("country=ZA&mode=circle");
 });

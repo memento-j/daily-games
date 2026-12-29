@@ -35,6 +35,23 @@ export function instruction(round: Round): string {
   return `Cut off ${amount} of ${possessive(round.country)} ${measure(round)}.`;
 }
 
+/** Fraction's reminder, on every round: "25% on one side, 75% on the other". */
+export function splitWords(target: number): string {
+  const aim = Math.round(target * 100);
+  return `${aim}% on one side, ${100 - aim}% on the other`;
+}
+
+/** "a quarter (25%)", or just "10%" where there's no word for it. */
+export function fractionInFull(target: number): string {
+  const words = fractionWords(target);
+  return words.includes("%") ? words : `${words} (${Math.round(target * 100)}%)`;
+}
+
+/** Ripple's question. */
+export function circleInstruction(round: Round): string {
+  return `Fit half of ${possessive(round.country)} population in the smallest circle.`;
+}
+
 /** The goal on its own, for the day's summary: "Half the land", "A third of the population". */
 export function goal(round: Round): string {
   const amount = fractionWords(round.target);

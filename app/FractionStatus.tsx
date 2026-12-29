@@ -14,7 +14,8 @@ export function FractionNewTag() {
   const today = useTodayResult(MODES.fraction);
   if (today?.stats.played !== 0) return null;
   return (
-    <span className="ml-2 inline-flex align-middle font-sans tracking-normal">
+    // On a phone the name fills the line, so it sits on the picture instead.
+    <span className="ml-2 inline-flex align-middle font-sans tracking-normal max-sm:absolute max-sm:top-2.5 max-sm:right-2.5 max-sm:ml-0">
       <NewTag />
     </span>
   );
@@ -34,7 +35,10 @@ export default function FractionStatus() {
   }
   return (
     <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-faint">
-      <span className="whitespace-nowrap">Today: cut off {today ? fractionWords(fractionTarget(today.number)) : ""}</span>
+      <span className="sm:whitespace-nowrap">
+        <span className="max-sm:hidden">Today: cut</span>
+        <span className="sm:hidden">Cut</span> off {today ? fractionWords(fractionTarget(today.number)) : ""}
+      </span>
       <span className="flex items-center gap-1 font-semibold text-coral-deep">
         Play
         <svg viewBox="0 0 20 20" className="size-3.5 transition-transform duration-200 group-hover:translate-x-0.5" aria-hidden="true">

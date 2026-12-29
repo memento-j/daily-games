@@ -8,9 +8,8 @@ import { gameTitle } from "./modes";
 import { fractionWords } from "./words";
 import { C, CARD_H, CARD_W, drawFooter, drawScore, drawTitle, roundRect, type Fonts } from "../../lib/shareCard";
 
-export type CardRound = { share: number; target: number; score: number };
-
-export function drawSliceCard(ctx: CanvasRenderingContext2D, f: Fonts, number: number, rounds: CardRound[], points: number, max: number) {
+/** The cutting mat, and the paper slab lifted off it: every Slice mode's card starts so. */
+export function drawSlab(ctx: CanvasRenderingContext2D) {
   // The mat and its grid.
   ctx.fillStyle = C.mat;
   ctx.fillRect(0, 0, CARD_W, CARD_H);
@@ -41,6 +40,13 @@ export function drawSliceCard(ctx: CanvasRenderingContext2D, f: Fonts, number: n
   ctx.strokeStyle = "rgba(18,26,43,0.10)";
   ctx.lineWidth = 2;
   ctx.stroke();
+  return { sx, sy, sw, sh };
+}
+
+export type CardRound = { share: number; target: number; score: number };
+
+export function drawSliceCard(ctx: CanvasRenderingContext2D, f: Fonts, number: number, rounds: CardRound[], points: number, max: number) {
+  const { sx, sy, sw, sh } = drawSlab(ctx);
 
   const x = sx + 72, right = sx + sw - 72;
   const target = rounds[0]?.target ?? 0.5;

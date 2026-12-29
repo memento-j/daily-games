@@ -28,8 +28,8 @@ export function getPuzzleNumber(at?: Date): number {
 
 /** The site day of a daily game's puzzle #1, by its storage key. Games not listed started with
  *  the site, so their puzzle number is the site day. Slice Fraction: day 70, 29 December 2026
- *  (developer's call: as soon as possible). */
-export const FIRST_DAY: Record<string, number> = { "slice-fraction": 70 };
+ *  (developer's call: as soon as possible), and Ripple with it. */
+export const FIRST_DAY: Record<string, number> = { "slice-fraction": 70, "slice-circle": 70 };
 
 /** A game's puzzle number on a site day (below 1: not started). */
 export function numberOn(key: string, day: number): number {

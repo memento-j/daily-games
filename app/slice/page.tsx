@@ -80,6 +80,17 @@ export default function SlicePage() {
               Scoring is the same as Classic, except on 10% days, when a cut&apos;s score halves for every 5 points off instead of 8: 1 point off scores 87, 3 off 66 and 8 off 33.
             </p>
           </WhenOpen>
+          <WhenOpen mode="circle">
+            <h2 className="font-display mt-8 text-xl font-semibold">Ripple</h2>
+            <p className="mt-2 leading-relaxed text-ink-soft">
+              The goal: fit half of a country&apos;s population in the smallest circle you can. There are two countries a day, and you tap instead of cutting. Lock in a spot and a circle grows from it by itself, then stops once it holds half of the population. Only people in that country
+              count, even where the circle crosses a border or the sea. Tap where lots of people live close together and it stays small; tap somewhere empty and it has to grow huge.
+            </p>
+            <p className="mt-2 leading-relaxed text-ink-soft">
+              Your score is how wide the smallest possible circle is next to yours: the same size scores 100, and twice as wide scores 50. Not happy? Tap again once in each country: your better circle counts, for a score out of 200 over the day.
+              Then the smallest circle appears in gold, and small dots show where other players tapped.
+            </p>
+          </WhenOpen>
           <h2 className="font-display mt-8 text-xl font-semibold">Practice on past countries</h2>
           <p className="mt-2 leading-relaxed text-ink-soft">
             Want more than four a day? Practice on a country from an earlier puzzle. It plays just like a daily round, and it never touches your score, streak or stats.

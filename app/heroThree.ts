@@ -1,5 +1,6 @@
 // The hero tiles' live 3D pictures (developer's pick, 2026-12-07; HeroTiles.tsx), in the games' own world:
-// objects on a table. Each loops a few seconds of its game:
+// objects on a table. Each plays a few seconds of its game when its turn comes (heroTurns.ts), and
+// rests on the finished picture in between:
 //   slice:      Australia's paper slab on the cutting mat; a cut line draws across it at the
 //               half-the-population cut, the slab splits along it (two solids cut from the
 //               outline with polygon-clipping, as the game does) and the people rise as columns,
@@ -8,11 +9,12 @@
 //               pin, the river grows from it to the Great Australian Bight with the drop at its
 //               head, and the sea washes blue where it arrives.
 // Data: public/home/hero-scenes.json (scripts/marketing/hero_scenes.py). Colours: the site's
-// tokens, read off the tile, so dark mode follows (`setTheme`). It draws only while on screen
-// and the tab is visible; under reduced motion it shows one finished frame.
+// tokens, read off the tile, so dark mode follows (`setTheme`). Only the tile whose turn it is
+// draws, and none in a hidden tab; under reduced motion each shows its finished picture.
 
 import polygonClipping from "polygon-clipping";
 import * as THREE from "three";
+import { turns, type Player } from "./heroTurns";
 
 export type SliceData = {
   outline: [number, number][][];
@@ -22,6 +24,9 @@ export type SliceData = {
   cities: [number, number][] | null;
   countedLow?: boolean; // which side is the slice; else the one with the biggest city
 };
+/** Ripple's tile: `tap` and `best` are circles, [x, y, radius] in board units. */
+export type CircleData = { outline: [number, number][][]; points: [number, number, number][]; tap: [number, number, number]; best: [number, number, number] };
+
 export type DownstreamData = {
   frame: [number, number, number, number];
   land: [number, number][][];
@@ -41,8 +46,12 @@ function token(el: HTMLElement, name: string, fallback: string) {
   return new THREE.Color(v || fallback);
 }
 
-/** The shared frame: renderer, camera, lights, a loop that pauses off screen and in a hidden tab. */
-function stage(host: HTMLElement, draw: (t: number) => void, frameIt: (camera: THREE.PerspectiveCamera, aspect: number) => void) {
+const hosts = new WeakMap<Player, HTMLElement>();
+
+/** The shared frame: renderer, camera, lights, and the tile's turn (heroTurns.ts). `rest`: when in
+ *  the loop the picture is finished, which is what shows between turns; `back`: when it starts to
+ *  clear again. */
+function stage(host: HTMLElement, [rest, back]: [number, number], draw: (t: number) => void, frameIt: (camera: THREE.PerspectiveCamera, aspect: number) => void) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.shadowMap.enabled = true;
@@ -66,10 +75,10 @@ function stage(host: HTMLElement, draw: (t: number) => void, frameIt: (camera: T
   scene.add(hemi, sun);
 
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let visible = false;
   let frame = 0;
-  let start = performance.now();
-  let pausedAt = 0;
+  let t = rest;
+  let last = 0;
+  let done: (() => void) | null = null;
 
   function size() {
     const w = host.clientWidth || 1;
@@ -79,43 +88,57 @@ function stage(host: HTMLElement, draw: (t: number) => void, frameIt: (camera: T
     frameIt(camera, w / h);
     camera.updateProjectionMatrix();
   }
-  function render(t: number) {
+  function render() {
     draw(t);
     renderer.render(scene, camera);
   }
-  function tick() {
+  // One turn: quickly back from the finished picture to the bare board, then the game, as far as
+  // the finished picture again. The loop is one circle in time, so nothing ever jumps.
+  function tick(now: number) {
     frame = 0;
-    if (!visible || document.hidden) return;
-    render(((performance.now() - start) / 1000) % PERIOD);
+    const dt = Math.min(0.1, (now - last) / 1000); // a hidden tab or a stall doesn't skip ahead
+    last = now;
+    const rewinding = t >= rest;
+    t += dt * (t < rest ? 1 : t < back ? 5 : 1.6);
+    if (t >= PERIOD) t -= PERIOD;
+    if (!rewinding && t >= rest) {
+      t = rest;
+      render();
+      delete host.dataset.playing;
+      const tell = done;
+      done = null;
+      return tell?.();
+    }
+    render();
     frame = requestAnimationFrame(tick);
   }
-  function play() {
-    if (still) return render(4); // the held, finished moment
-    if (!frame) {
-      if (pausedAt) start += performance.now() - pausedAt;
-      pausedAt = 0;
+  const player: Player = {
+    visible: false,
+    play(whenDone) {
+      done = whenDone;
+      host.dataset.playing = "";
+      last = performance.now();
       frame = requestAnimationFrame(tick);
-    }
-  }
-  function pause() {
-    if (frame) cancelAnimationFrame(frame);
-    frame = 0;
-    pausedAt = performance.now();
-  }
+    },
+  };
 
   const ro = new ResizeObserver(() => {
     size();
-    if (still || !frame) render(still ? 4 : ((performance.now() - start) / 1000) % PERIOD);
+    render();
   });
   ro.observe(host);
-  const io = new IntersectionObserver(([e]) => {
-    visible = e.isIntersecting;
-    if (visible) play();
-    else pause();
-  });
-  io.observe(host);
-  const onVis = () => (document.hidden ? pause() : visible && play());
-  document.addEventListener("visibilitychange", onVis);
+  const io = new IntersectionObserver(
+    (entries) => {
+      player.visible = entries[entries.length - 1].isIntersecting; // the newest: several can come at once
+      if (player.visible) turns.seen();
+    },
+    { threshold: 0.6 },
+  );
+  if (!still) {
+    hosts.set(player, host);
+    turns.join(player, (other) => !!(host.compareDocumentPosition(hosts.get(other)!) & Node.DOCUMENT_POSITION_FOLLOWING));
+    io.observe(host);
+  }
   size();
 
   return {
@@ -123,12 +146,13 @@ function stage(host: HTMLElement, draw: (t: number) => void, frameIt: (camera: T
     scene,
     camera,
     hemi,
-    redraw: () => render(still ? 4 : ((performance.now() - start) / 1000) % PERIOD),
+    redraw: render,
     destroy() {
-      pause();
+      if (frame) cancelAnimationFrame(frame);
+      done = null;
       ro.disconnect();
       io.disconnect();
-      document.removeEventListener("visibilitychange", onVis);
+      turns.leave(player);
       scene.traverse((o) => {
         const m = o as THREE.Mesh;
         m.geometry?.dispose();
@@ -261,6 +285,7 @@ export function sliceScene(host: HTMLElement, data: SliceData): HeroScene {
 
   const st = stage(
     host,
+    [3.5, 5.9],
     (t) => {
       // 0.2-1.1 the line draws, 1.1-2 the slab parts, 1.4-3 the people rise, 5.9-6.8 back.
       const back = span(t, 5.9, 6.8);
@@ -373,6 +398,7 @@ export function downstreamScene(host: HTMLElement, data: DownstreamData): HeroSc
 
   const st = stage(
     host,
+    [5.9, 6.4],
     (t) => {
       // 0-0.8 the drop falls, 0.8-1.4 its ripple, 1-4.4 the river runs, 4.4-5.6 the sea
       // washes, 6.4-7.2 everything fades back.
@@ -422,6 +448,122 @@ export function downstreamScene(host: HTMLElement, data: DownstreamData): HeroSc
     dropMat.color = c;
     ringMat.color = c;
     st.hemi.intensity = document.documentElement.dataset.theme === "dark" ? 1.1 : 1.6;
+    st.redraw();
+  }
+  setTheme();
+  return { setTheme, destroy: st.destroy };
+}
+
+/** Ripple: a circle grows from a tap until it holds half the population, then the smallest
+ *  one drops in, in gold. */
+export function circleScene(host: HTMLElement, data: CircleData): HeroScene {
+  const S = 6 / 1000;
+  const P = (x: number, y: number): [number, number] => [(x - 500) * S, (y - 500) * S];
+  const paper = new THREE.MeshStandardMaterial({ roughness: 0.85 });
+  const side = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const coral = new THREE.MeshStandardMaterial({ roughness: 0.55 });
+  const grey = new THREE.MeshStandardMaterial({ roughness: 0.6 });
+  const floorMat = new THREE.MeshStandardMaterial({ roughness: 1 });
+  const depth = 0.12;
+  const country = slab(data.outline.map((r) => [r.map(([x, y]) => P(x, y))]), depth, [paper, side]);
+
+  // A circle lying on the paper: a line and a faint fill, at a radius of 1 and scaled.
+  const disc = ([x, y, r]: [number, number, number], lift: number) => {
+    const line = new THREE.MeshBasicMaterial({ transparent: true });
+    const fill = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+    const g = new THREE.Group();
+    const [px, pz] = P(x, y);
+    const R = r * S;
+    const ring = new THREE.Mesh(new THREE.BufferGeometry(), line);
+    const face = new THREE.Mesh(new THREE.CircleGeometry(1, 72).rotateX(-Math.PI / 2), fill);
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 28), line);
+    g.add(ring, face, pin);
+    let drawn = -1;
+    return {
+      g,
+      line,
+      fill,
+      R,
+      set(k: number, y0: number, seen: number) {
+        g.position.set(px, lift + y0, pz);
+        g.visible = seen > 0.01;
+        line.opacity = seen;
+        fill.opacity = 0.16 * seen;
+        const now = Math.max(0.02, R * k);
+        face.scale.setScalar(now);
+        if (Math.abs(now - drawn) < 0.002) return;
+        drawn = now;
+        // The line keeps its width as the circle grows.
+        ring.geometry.dispose();
+        ring.geometry = new THREE.RingGeometry(Math.max(0.001, now - 0.035), now + 0.035, 72).rotateX(-Math.PI / 2);
+      },
+    };
+  };
+  const mine = disc(data.tap, 0.012);
+  const best = disc(data.best, 0.02);
+
+  const max = Math.max(...data.points.map((p) => p[2]));
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  box.translate(0, 0.5, 0);
+  const far = (p: number[]) => Math.hypot(p[0] - data.tap[0], p[1] - data.tap[1]) / data.tap[2];
+  const cols = (inside: boolean, mat: THREE.Material) => {
+    const pts = data.points.filter((p) => far(p) <= 1 === inside);
+    const mesh = new THREE.InstancedMesh(box, mat, pts.length);
+    mesh.castShadow = true;
+    return { mesh, pts };
+  };
+  const inside = cols(true, coral);
+  const outside = cols(false, grey);
+  const m4 = new THREE.Matrix4();
+  const place = (c: { mesh: THREE.InstancedMesh; pts: number[][] }, up: (p: number[]) => number) => {
+    c.pts.forEach((p, i) => {
+      const [x, z] = P(p[0], p[1]);
+      const h = Math.pow(p[2] / max, 0.45) * 1.3 * up(p);
+      if (h < 0.004) m4.makeScale(0, 0, 0);
+      else m4.makeScale(0.1, h, 0.1).setPosition(x, 0.001, z);
+      c.mesh.setMatrixAt(i, m4);
+    });
+    c.mesh.instanceMatrix.needsUpdate = true;
+  };
+
+  const floor = ground(new THREE.Color());
+  floor.material = floorMat;
+  floor.position.y = -depth;
+
+  const st = stage(
+    host,
+    [4.4, 6.0],
+    (t) => {
+      // 0.3-2.4 the circle grows and its people rise, 2.2-3 everyone else, 3.3-4.1 the smallest, 6-6.8 back.
+      const back = span(t, 6.0, 6.8);
+      const k = span(t, 0.3, 2.4);
+      mine.set(k, 0, Math.min(1, t / 0.2) * (1 - back));
+      // The people go down again before the smallest circle, which they'd hide.
+      const down = span(t, 3.0, 3.7);
+      place(inside, (p) => ease((k - far(p)) / 0.18 + (k > 0.999 ? 1 : 0)) * (1 - down) * (1 - back));
+      const rest = span(t, 2.2, 3.0) * (1 - down) * (1 - back);
+      place(outside, () => rest);
+      const drop = span(t, 3.4, 4.2);
+      best.set(1, (1 - drop) * 2.2, Math.min(1, Math.max(0, (t - 3.4) / 0.25)) * (1 - back));
+      const a = -0.2 + Math.sin((t / PERIOD) * Math.PI * 2) * 0.12;
+      st.camera.position.set(Math.sin(a) * 7.2, 9.6, Math.cos(a) * 7.2);
+      st.camera.lookAt(0, 0.1, 0.1);
+    },
+    (camera, aspect) => {
+      camera.fov = aspect < 1.4 ? 32 : 27;
+    },
+  );
+  st.scene.add(floor, country, inside.mesh, outside.mesh, mine.g, best.g);
+
+  function setTheme() {
+    floorMat.color = token(host, "--color-mat", "#bccdbd");
+    paper.color = token(host, "--color-slab", "#fffaf3");
+    side.color = token(host, "--color-slab-side", "#e9a68c");
+    coral.color = token(host, "--color-coral", "#f2545b");
+    grey.color = token(host, "--color-people-other", "#7b8597");
+    mine.line.color = mine.fill.color = token(host, "--color-coral", "#f2545b");
+    best.line.color = best.fill.color = token(host, "--color-gold", "#d99a00");
+    st.hemi.intensity = document.documentElement.dataset.theme === "dark" ? 1.2 : 1.6;
     st.redraw();
   }
   setTheme();

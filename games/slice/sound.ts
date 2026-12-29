@@ -74,6 +74,13 @@ function snipAt(at: number) {
   note(at, 3150 + Math.random() * 250, 0.05, 0.03, "triangle");
 }
 
+function closing(at: number, band: number) {
+  const good = band <= 1;
+  const pair = good ? [784, 1175] : band === 2 ? [698, 784] : [440, 349];
+  note(at, pair[0], 0.35, 0.09, "triangle");
+  note(at + 0.13, pair[1], good ? 0.6 : 0.45, 0.09, "triangle");
+}
+
 export const sound = {
   /** Wake the audio on the first touch, so the first real sound isn't lost. */
   wake() {
@@ -131,10 +138,26 @@ export const sound = {
     }
 
     // How it went: a bright rising pair for a good cut, a soft falling pair otherwise.
-    const good = band <= 1;
-    const pair = good ? [784, 1175] : band === 2 ? [698, 784] : [440, 349];
-    note(t0 + done, pair[0], 0.35, 0.09, "triangle");
-    note(t0 + done + 0.13, pair[1], good ? 0.6 : 0.45, 0.09, "triangle");
+    closing(t0 + done, band);
+  },
+
+  /** Ripple's reveal, scheduled now: soft plinks climbing as the circle passes over people, a
+   *  knock as it locks, and the same closing pair as a cut. */
+  grow({ lock, done, tier: band }: { lock: number; done: number; tier: number }) {
+    const c = audio();
+    if (!c) return;
+    const t0 = c.currentTime + 0.02;
+    if (lock > 0) {
+      hiss(t0, lock, 500, 0.5, 0.03, "lowpass");
+      const n = 24;
+      for (let i = 0; i < n; i++) {
+        const k = i / (n - 1);
+        note(t0 + Math.pow(k, 1.5) * lock * 0.96, 420 + k * 760 + Math.random() * 80, 0.09, 0.045, "triangle");
+      }
+    }
+    note(t0 + lock, 150, 0.22, 0.22, "sine", 70);
+    hiss(t0 + lock, 0.06, 1200, 0.8, 0.1);
+    closing(t0 + done, band);
   },
 
   /** "Show perfect cut": a breath of air as it slides, and a glassy chime as it lands. */

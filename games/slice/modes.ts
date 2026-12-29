@@ -1,5 +1,6 @@
 // Slice's ways to play. Classic is the daily game as it always was: four countries, each split
-// in half. Fraction asks for another share, a different one each day. Every mode has its own
+// in half. Fraction asks for another share, a different one each day. Ripple (circle.ts) swaps the
+// cut for a circle: two countries, a tap each. Every mode has its own
 // puzzle files, puzzle numbers, saved results, chart of scores and crowd lines.
 //
 // Puzzle numbers count from the mode's own first day, so they differ from the site's day
@@ -8,7 +9,7 @@
 
 import { FIRST_DAY, numberOn } from "../../lib/daily";
 
-export type SliceModeId = "classic" | "fraction";
+export type SliceModeId = "classic" | "fraction" | "circle";
 
 export type SliceMode = {
   id: SliceModeId;
@@ -16,7 +17,7 @@ export type SliceMode = {
   key: string; // results in storage, and the streak's FIRST_DAY
   previewKey: string; // yesterday's puzzle, kept apart (schedule.ts)
   data: string; // where its puzzle files are
-  scores: "slice" | "slice_fraction"; // its name in the scores API
+  scores: "slice" | "slice_fraction" | "slice_circle"; // its name in the scores API
   path: string;
 };
 
@@ -25,11 +26,12 @@ export const MODES: Record<SliceModeId, SliceMode> = {
   // in colour tiers: playtest results saved the old way are left behind, not misread.
   classic: { id: "classic", name: "Classic", key: "slice", previewKey: "slice-preview-v2", data: "/data/slice", scores: "slice", path: "/slice/" },
   fraction: { id: "fraction", name: "Fraction", key: "slice-fraction", previewKey: "slice-fraction-preview", data: "/data/slice-fraction", scores: "slice_fraction", path: "/slice/?mode=fraction" },
+  circle: { id: "circle", name: "Ripple", key: "slice-circle", previewKey: "slice-circle-preview", data: "/data/slice-circle", scores: "slice_circle", path: "/slice/?mode=circle" },
 };
 
-/** The mode an address asks for (?mode=fraction); anything else is Classic. */
+/** The mode an address asks for (?mode=fraction, ?mode=circle); anything else is Classic. */
 export function modeFrom(param: string | null): SliceMode {
-  return param === "fraction" ? MODES.fraction : MODES.classic;
+  return param === "fraction" || param === "circle" ? MODES[param] : MODES.classic;
 }
 
 /** Has the mode started by this site day? Until then nothing on the site mentions it. */

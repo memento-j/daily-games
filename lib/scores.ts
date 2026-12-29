@@ -11,11 +11,11 @@
 
 import { track } from "./analytics";
 import { apiRequest, postJson, Rejected } from "./api";
-import type { CutPayload } from "./cuts";
+import type { CutPayload, TapPayload } from "./cuts";
 import { debugDay } from "./devDay";
 import { getSetting, removeOldDeviceId, setSetting } from "./storage";
 
-export type ScoreGame = "slice" | "downstream" | "slice_fraction";
+export type ScoreGame = "slice" | "downstream" | "slice_fraction" | "slice_circle";
 
 export type ScoreCount = { score: number; count: number };
 export type RoundScoreCount = ScoreCount & { round: number }; // round is 1-based
@@ -30,8 +30,9 @@ export type ScoreSubmission = {
   totalScore: number;
   roundScores: number[];
   hintsUsed: boolean[];
-  /** Slice: where each round's counted cut was made, for the crowd lines (games/slice/crowd.ts). */
-  cuts?: CutPayload[];
+  /** Slice: where each round's counted cut was made, for the crowd lines (games/slice/crowd.ts);
+   *  Ripple: the tap. */
+  cuts?: (CutPayload | TapPayload)[];
 };
 
 /** How each game's scores group into bars. Downstream's scores are small whole numbers, so
@@ -39,6 +40,7 @@ export type ScoreSubmission = {
 export const CHART_SCALES: Record<ScoreGame, { maxRound: number; rounds: number; totalBucket: number; roundBucket: number }> = {
   slice: { maxRound: 100, rounds: 4, totalBucket: 20, roundBucket: 5 },
   slice_fraction: { maxRound: 100, rounds: 4, totalBucket: 20, roundBucket: 5 },
+  slice_circle: { maxRound: 100, rounds: 2, totalBucket: 10, roundBucket: 5 },
   downstream: { maxRound: 4, rounds: 5, totalBucket: 1, roundBucket: 1 },
 };
 

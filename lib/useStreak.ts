@@ -12,7 +12,7 @@ import { getHistory, getSetting, setSetting, subscribe } from "./storage";
 
 /** The daily games' storage keys (games/<game>/schedule.ts GAME_KEY). Never the preview
  *  keys: yesterday's puzzle played late doesn't count, nor does practice (saved nowhere). */
-export const STREAK_GAMES = ["slice", "downstream", "slice-fraction"];
+export const STREAK_GAMES = ["slice", "downstream", "slice-fraction", "slice-circle"];
 
 export const SEED = "streakSeed";
 /** Milestones already celebrated (each shows once ever). */

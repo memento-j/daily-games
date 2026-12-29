@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lineAt } from "../../../games/slice/geometry";
-import { capitalise, fractionWords, goal, instruction, perfectDirection, perfectLineText, possessive } from "../../../games/slice/words";
+import { capitalise, fractionWords, goal, instruction, perfectDirection, perfectLineText, possessive, fractionInFull, splitWords } from "../../../games/slice/words";
 import type { Round } from "../../../games/slice/types";
 
 const round = (country: string, mode: Round["mode"], target: number): Round => ({
@@ -69,4 +69,9 @@ describe("perfectLineText", () => {
     expect(perfectLineText(lineAt(Math.PI / 2, 300), lineAt(Math.PI / 2, 200))).toBe("At your angle, a perfect cut sits further north.");
     expect(perfectLineText(lineAt(0, 300), lineAt(0, 300))).toBe("You found a perfect line.");
   });
+});
+
+it("Fraction's reminder says both sides", () => {
+  expect([1 / 4, 1 / 3, 3 / 4, 0.1].map(splitWords)).toEqual(["25% on one side, 75% on the other", "33% on one side, 67% on the other", "75% on one side, 25% on the other", "10% on one side, 90% on the other"]);
+  expect([1 / 4, 1 / 3, 3 / 4, 0.1].map(fractionInFull)).toEqual(["a quarter (25%)", "a third (33%)", "three quarters (75%)", "10%"]);
 });

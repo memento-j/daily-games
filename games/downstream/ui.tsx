@@ -20,7 +20,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { getSetting, setSetting, subscribe } from "@/lib/storage";
 import { useStreak } from "@/lib/useStreak";
 import { useToday } from "@/lib/useToday";
-import { useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
+import { useNextClassic, useNextCircle, useNextFraction } from "@/games/slice/nextSlice";
 import type { GameState } from "./game";
 import { GAME_KEY, PREVIEW_KEY, storageKeyFor } from "./schedule";
 import { dropEmoji, dropPoints, maxPoints, POINTS_BY_STAGE, totalPoints, type DropResult } from "./scoring";
@@ -331,6 +331,7 @@ export function DaySummary({
   const comparison = useScoreComparison("downstream", number, points, game.results.map(dropPoints));
   const classic = useNextClassic();
   const fraction = useNextFraction(!classic);
+  const circle = useNextCircle(!classic && !fraction);
   const yesterday = useYesterdayItem("/downstream/", [GAME_KEY, PREVIEW_KEY], maxPoints(5));
   const text = shareText({
     game: "Downstream",
@@ -361,7 +362,7 @@ export function DaySummary({
         <ShareButton game="downstream" number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
       </div>
       {/* The next game is the main action after sharing, then the quieter choices. */}
-      <NextUp from="downstream" next={classic ?? fraction} rows={[classic && fraction, !preview && yesterday].filter((row) => !!row)} />
+      <NextUp from="downstream" next={classic ?? fraction ?? circle} rows={[classic && fraction, (classic || fraction) && circle, !preview && yesterday].filter((row) => !!row)} />
 
       <div>
         <p className="text-sm font-semibold text-ink-soft">{onView ? "Your drops · pick one to see its route" : "Your drops"}</p>
