@@ -224,12 +224,22 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
   }, [sceneReady, overlaysOpen, perfectOn, finished, key]);
 
-  // Other players' cuts, for their chip (their moment as the round settles has already
-  // been set up by then; setCrowd ignores a crowd it has).
+  // Other players' cuts: their moment once, as a round settles (after the reveal of the
+  // second cut, or on Keep), then only through their chip. Never while a cut is playing out.
+  const crowdMoment = useRef(false);
   useEffect(() => {
     if (!sceneReady || !overlaysOpen) return;
     scene.current?.setCrowd(crowd);
+    // Only at that moment: cuts that load later wait for the chip, rather than appearing mid-look.
+    if (crowdMoment.current) {
+      crowdMoment.current = false;
+      if (crowd) {
+        scene.current?.playCrowd();
+        crowdShown(crowd);
+      }
+    }
     if (crowdOn) scene.current?.showCrowd();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- crowdShown only reports it
   }, [sceneReady, overlaysOpen, crowd, crowdOn, key]);
 
   function toggleCrowd() {
@@ -275,13 +285,15 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
     g.act({ type: "cut", line });
     const scored = scoreCut(round, line);
-    // The last try settles the round, so the crowd and the perfect cut come before the split.
+    // The last try settles the round: the perfect cut comes before the split, and other
+    // players' cuts once the reveal has finished (the effect above), exactly as after Keep.
+    // They used to come before the split here, which only happened on a second try with
+    // similar cuts loaded, so it looked random.
     const settles = g.game.tries + 1 >= MAX_TRIES;
-    const around = settles && others ? crowdFor(round, line, others.cuts) : null;
+    crowdMoment.current = settles;
     scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss, round.target), () => setRevealDone(true), {
-      before: settles ? { crowd: around, perfect: perfectOn } : null,
+      before: settles ? { crowd: null, perfect: perfectOn } : null,
     });
-    if (around) crowdShown(around);
   }
 
   // The hint: the three biggest cities as dots, for the rest of this round. No score cost.
@@ -333,11 +345,8 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   function keep() {
     sound.tap();
     keptAt.current = performance.now();
+    crowdMoment.current = true; // played by the effect above as the round settles
     g.act({ type: "keep" });
-    if (!crowdAhead) return;
-    scene.current?.setCrowd(crowdAhead);
-    scene.current?.playCrowd();
-    crowdShown(crowdAhead);
   }
 
   const goalText = isFraction ? (

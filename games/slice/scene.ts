@@ -10,9 +10,10 @@
 // with a "Perfect cut for your angle · 50%" label.
 //
 // Other players' cuts at a similar angle (crowd.ts) appear once a round settles, never before,
-// as they'd help a second try. After a second cut they play before the scissors: thin lines,
-// the perfect cut, then the split. After "Keep this cut" the same moment
-// plays over the pieces. Then they go, so the board stays readable; the "Similar cuts
+// as they'd help a second try, and only once the reveal has finished (after a second cut, or on
+// "Keep this cut"; the screen calls playCrowd), over the pieces laid flat. A second cut shows
+// the perfect cut before the split (reveal's `before`); the screen never passes a crowd there
+// now (2026-12-29: playing it before the split looked random to players). Then they go, so the board stays readable; the "Similar cuts
 // by others" chip brings them back. A key says whose line is whose (the screen's; faded here).
 //
 // Ripple's board (circleScene.ts) is this one with a circle instead of a cut, so its pieces are
@@ -70,8 +71,8 @@ const T = {
   done: 4.0, // the camera is the player's
 };
 
-// The moment the crowd and the perfect cut get, in seconds from its start. After a second cut
-// it comes before the reveal above, which then starts at `end`: about 7 s in all.
+// The crowd's moment, in seconds from its start (played once the reveal has finished; reveal's
+// `before` can still hold it ahead of the split, with the perfect cut at `perfect`).
 const CROWD = {
   lines: 0.8, // the other players' cuts come in, one after another
   perfect: 1.3, // the perfect cut sets off from the player's line (PERFECT_SECONDS)
