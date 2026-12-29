@@ -50,7 +50,7 @@ import { useStats, useTodayResult as useSliceToday } from "@/games/slice/useToda
 import CircleGame from "./CircleGame";
 import FractionDemo from "./FractionDemo";
 import ModeTabs from "./ModeTabs";
-import { boardInsets, BUTTON, CARD_BLOCK, CITY_LABEL, LABEL, Notice, OverlayChip, PuzzleNumber, RoundScores, tooSoon, TOP_BLOCK, TopBar, useNextDownstream } from "./parts";
+import { AIM_BUTTONS, boardInsets, BUTTON, CARD_BLOCK, CITY_LABEL, HintButton, Instructions, LABEL, Notice, OverlayChip, PuzzleNumber, RoundScores, tooSoon, TOP_BLOCK, TopBar, useNextDownstream } from "./parts";
 import { capitalise, fractionInFull, fractionWords, goal, instruction, measure, perfectLineText, possessive, splitWords } from "@/games/slice/words";
 
 // One word for each band (bandOf in scoring.ts: up to 1 point off, up to 5, under 10, 10 or more).
@@ -84,6 +84,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   const [boardShown, setBoardShown] = useState(false); // the first frame with the country is drawn
   const [failed, setFailed] = useState(false);
   const [hasDraft, setHasDraft] = useState(false);
+  const [aiming, setAiming] = useState(false); // a first pin or line is down, and the finger is off it
   const [message, setMessage] = useState<string | null>(null);
   const [revealDone, setRevealDone] = useState(false);
   // What the map shows after a reveal (the chips above the board). Remembered, and held here
@@ -120,6 +121,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         if (cancelled || !holder.current) return;
         made = new SliceScene(holder.current, [labelA.current!, labelB.current!], perfectLabel.current!, (d) => {
           setHasDraft(!!d);
+          if (!d) setAiming(false);
           setMessage(null);
         });
         scene.current = made;
@@ -321,9 +323,12 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     crowdShown(crowdAhead);
   }
 
+  // The tabs show, and every score is still a dash: a phone leaves the round row out.
+  const firstLook = g.game.round === 0 && g.game.tries === 0;
+
   return (
     <div className="font-sans relative h-svh overflow-hidden bg-mat text-ink">
-      <div ref={holder} className="absolute inset-0" />
+      <div ref={holder} className="absolute inset-0" onPointerUp={() => scene.current?.getDraft() && setAiming(true)} />
       {/* Until the 3D board is up (its code downloads after the puzzle), the same loading
           state as the page before it, in the same place, then it fades away. */}
       <Loading
@@ -353,7 +358,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         </div>
       ))}
 
-      <div ref={top} className={TOP_BLOCK}>
+      <div ref={top} className={`${TOP_BLOCK} ${g.phase === "cutting" ? "max-sm:pb-1" : ""}`}>
         <TopBar>
           {practice ? (
             <span className="rounded-full bg-coral-soft px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-coral-deep shadow-card">Practice</span>
@@ -362,7 +367,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           )}
         </TopBar>
 
-        {!practice && (finished || (g.game.round === 0 && g.game.tries === 0)) && <ModeTabs current={mode} />}
+        {!practice && (finished || firstLook) && <ModeTabs current={mode} />}
 
         {finished && practice ? null : finished ? (
           <p className="font-display mt-3 max-w-[28ch] text-[17px] leading-snug font-semibold lg:mt-4 lg:text-[20px]">
@@ -378,7 +383,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
                 Practice round <span className="font-normal text-ink-faint">· doesn&apos;t count toward your streak</span>
               </p>
             ) : (
-              <div className="mt-3 flex items-center justify-between [@media(max-height:600px)]:mt-1.5">
+              <div className={`mt-3 flex items-center justify-between max-sm:mt-2 [@media(max-height:600px)]:mt-1.5 ${firstLook ? "max-sm:hidden" : ""}`}>
                 <p className="text-sm font-semibold">
                   Round {g.game.round + 1} <span className="text-ink-faint">of {puzzle.rounds.length}</span>
                 </p>
@@ -392,10 +397,10 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
             {/* Keyed by round, so the highlight replays for every new question. (A
                 Population / Land badge sat above it until 2026-10-22: with every round
                 a population round it said the same thing each time.) */}
-            <div key={roundIndex} className="mt-2">
+            <div key={roundIndex} className="mt-2 max-sm:mt-1.5">
               <h1
                 className={`font-display max-w-[22ch] leading-tight font-semibold tracking-[-0.02em] text-balance transition-[font-size] duration-300 ${
-                  g.phase === "cutting" ? "text-[26px] lg:text-[34px] side:text-[21px]" : "text-[19px] lg:text-[22px]"
+                  g.phase === "cutting" ? "text-[26px] max-sm:text-[min(23px,6.1vw)] lg:text-[34px] side:text-[21px]" : "text-[19px] lg:text-[22px]"
                 }`}
               >
                 <span className="sr-only">{instruction(round)}</span>
@@ -463,60 +468,53 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
             <div key="cutting" className="flex flex-col gap-2.5 [@media(max-height:600px)]:gap-2">
               {/* Fraction says on every round that it isn't a half, with a picture of the day's share
                   (developer's call, 2026-12-29: players took it for Classic). */}
-              <div className={
-                  isFraction
-                    ? `goal-box -mx-1 -mt-1 flex min-h-[86px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !hasDraft && !g.game.again ? "goal-box-on" : ""}`
-                    : undefined
-                }>
-                {isFraction && <FractionDemo target={round.target} />}
-                <p className={`px-1 text-[14px] ${isFraction ? "leading-snug max-[359px]:text-[13px]" : ""} ${message ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-                  {message ??
-                    (g.game.again && g.game.last
-                      ? `Second try. Your first cut took ${formatShare(g.game.last.share)} and scored ${g.game.last.score}. ${isFraction ? `Aim for ${splitWords(round.target)}.` : hasDraft ? "Press Slice when you're ready." : "Can you beat it?"}`
-                      : hasDraft
-                        ? isFraction
-                          ? `Drag either end to adjust, then press Slice. Aim for ${splitWords(round.target)}.`
-                          : "Drag either end to fine-tune, then press Slice."
-                        : hintOn
+              <Instructions folded={aiming} warn={!!message} line={message ?? (isFraction ? `Drag an end to adjust. Aim: ${Math.round(round.target * 100)}% on one side.` : "Drag an end to adjust, then press Slice.")}>
+                <div className={
+                    isFraction
+                      ? `goal-box -mx-1 -mt-1 flex min-h-[86px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && !g.game.again ? "goal-box-on" : ""}`
+                      : undefined
+                  }>
+                  {isFraction && <FractionDemo target={round.target} />}
+                  <p className={`px-1 text-[14px] ${isFraction ? "leading-snug max-[359px]:text-[13px]" : ""} ${message ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+                    {message ??
+                      (g.game.again && g.game.last
+                        ? `Second try. Your first cut took ${formatShare(g.game.last.share)} and scored ${g.game.last.score}. ${isFraction ? `Aim for ${splitWords(round.target)}.` : aiming ? "Press Slice when you're ready." : "Can you beat it?"}`
+                        : aiming
                           ? isFraction
-                            ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. It only adds a 💡 to your shared result. Still ${Math.round(round.target * 100)}%, not half.`
-                            : `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡 for this round.`
-                          : isFraction
-                            ? (
-                              <>
-                                <span className="font-semibold text-ink">Not half today.</span> Cut off {fractionInFull(round.target)} of the population: {splitWords(round.target)}.
-                              </>
-                            )
-                            : isPopulation
-                              ? "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
-                              : "Just the land this time: cities don't count. Drag across the country to draw your cut.")}
-                </p>
-              </div>
+                            ? `Drag either end to adjust, then press Slice. Aim for ${splitWords(round.target)}.`
+                            : "Drag either end to fine-tune, then press Slice."
+                          : hintOn
+                            ? isFraction
+                              ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. It only adds a 💡 to your shared result. Still ${Math.round(round.target * 100)}%, not half.`
+                              : `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡 for this round.`
+                            : isFraction
+                              ? (
+                                <>
+                                  <span className="font-semibold text-ink">Not half today.</span> Cut off {fractionInFull(round.target)} of the population: {splitWords(round.target)}.
+                                </>
+                              )
+                              : isPopulation
+                                ? "Think about where most of the population lives, not how big the country looks. Drag across it to draw your cut."
+                                : "Just the land this time: cities don't count. Drag across the country to draw your cut.")}
+                  </p>
+                </div>
+              </Instructions>
+              <div className={AIM_BUTTONS}>
               {/* The hint says what it does and what it costs on the button itself (developer's
                   call, 2026-10-31: a modal would be one more tap, and few read the how-to-play).
                   Every button on the card shares one shape (BUTTON): full-width rows, h-12, round. */}
               {isPopulation && cityCount > 0 && (
-                <button
-                  type="button"
-                  onClick={takeHint}
-                  disabled={hintOn}
-                  aria-pressed={hintOn}
-                  className={`${BUTTON} flex items-center justify-center gap-2 bg-card ring-1 ring-ink/15 transition-shadow hover:ring-ink/35 disabled:text-ink-soft disabled:ring-ink/10`}
-                >
-                  <HintIcon on={hintOn} />
-                  <span>
-                    {hintOn ? `Showing ${biggest}` : `Hint: show ${biggest}`}
-                  </span>
-                </button>
+                <HintButton on={hintOn} cities={cityCount} biggest={biggest} onClick={takeHint} />
               )}
               <button
                 type="button"
                 onClick={confirm}
                 disabled={!hasDraft}
-                className={`${BUTTON} bg-coral font-bold text-white transition-colors hover:bg-coral-strong disabled:bg-ink/10 disabled:text-ink-faint`}
+                className={`${BUTTON} max-sm:flex-1 bg-coral font-bold text-white transition-colors hover:bg-coral-strong disabled:bg-ink/10 disabled:text-ink-faint`}
               >
                 Slice
               </button>
+              </div>
             </div>
           ) : cut ? (
             // Compact once cut, so the 3D board keeps most of a phone screen.

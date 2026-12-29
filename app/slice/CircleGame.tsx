@@ -38,7 +38,7 @@ import { useTheme } from "@/lib/useTheme";
 import { useToday } from "@/lib/useToday";
 import CircleDemo from "./CircleDemo";
 import ModeTabs from "./ModeTabs";
-import { boardInsets, BUTTON, CARD_BLOCK, CITY_LABEL, LABEL, Notice, OverlayChip, PuzzleNumber, RoundScores, tooSoon, TOP_BLOCK, TopBar, useNextDownstream } from "./parts";
+import { AIM_BUTTONS, boardInsets, BUTTON, CARD_BLOCK, CITY_LABEL, HintButton, Instructions, LABEL, Notice, OverlayChip, PuzzleNumber, RoundScores, tooSoon, TOP_BLOCK, TopBar, useNextDownstream } from "./parts";
 
 const MODE = MODES.circle;
 const BAND_WORDS = ["Spot on", "Pretty close", "Not bad", "Way off"];
@@ -71,6 +71,7 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
   const [boardShown, setBoardShown] = useState(false);
   const [failed, setFailed] = useState(false);
   const [placed, setPlaced] = useState(false);
+  const [aiming, setAiming] = useState(false); // a first pin or line is down, and the finger is off it
   const [missed, setMissed] = useState(false);
   const [revealDone, setRevealDone] = useState(false);
   const [growing, setGrowing] = useState<"no" | "growing" | "half">("no"); // what the line under the board says
@@ -107,6 +108,7 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
           bestLabel.current!,
           (d) => {
             setPlaced(!!d);
+            if (!d) setAiming(false);
             setMissed(false);
           },
           theme,
@@ -273,9 +275,12 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
   const firstBetter = !!best && !!last && best.score > last.score;
   const othersLine = <OthersLine round={round} others={others} tap={tap} secondBest={!finished && firstBetter} />;
 
+  // The tabs show, and every score is still a dash: a phone leaves the round row out.
+  const firstLook = g.game.at === 0 && state.tries === 0;
+
   return (
     <div className="font-sans relative h-svh overflow-hidden bg-mat text-ink">
-      <div ref={holder} className="absolute inset-0" />
+      <div ref={holder} className="absolute inset-0" onPointerUp={() => scene.current?.getDraft() && setAiming(true)} />
       <Loading
         label="Laying out today's country…"
         className={`absolute inset-0 bg-mat transition-opacity duration-500 ${boardShown || failed ? "pointer-events-none opacity-0" : ""}`}
@@ -300,18 +305,18 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
         </div>
       ))}
 
-      <div ref={top} className={TOP_BLOCK}>
+      <div ref={top} className={`${TOP_BLOCK} ${phase === "tapping" ? "max-sm:pb-1" : ""}`}>
         <TopBar>
           <PuzzleNumber number={number} preview={preview} />
         </TopBar>
-        {(finished || (g.game.at === 0 && state.tries === 0)) && <ModeTabs current={MODE} />}
+        {(finished || firstLook) && <ModeTabs current={MODE} />}
         {finished ? (
           <p className="font-display mt-3 text-[17px] leading-snug font-semibold lg:mt-4 lg:text-[20px]">
             {capitalise(round.country)}, <span className="text-ink-faint">half the population</span>
           </p>
         ) : (
           <>
-            <div className="mt-3 flex items-center justify-between [@media(max-height:600px)]:mt-1.5">
+            <div className={`mt-3 flex items-center justify-between max-sm:mt-2 [@media(max-height:600px)]:mt-1.5 ${firstLook ? "max-sm:hidden" : ""}`}>
               <p className="text-sm font-semibold">
                 Round {g.game.at + 1} <span className="text-ink-faint">of {rounds.length}</span>
               </p>
@@ -320,8 +325,8 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
             </div>
             <h1
               key={index}
-              className={`font-display mt-2 [@media(max-height:600px)]:mt-1 max-w-[24ch] leading-tight font-semibold tracking-[-0.02em] text-balance transition-[font-size] duration-300 ${
-                phase === "tapping" ? "text-[26px] max-[359px]:text-[21px] lg:text-[34px] side:text-[21px]" : "text-[19px] lg:text-[22px]"
+              className={`font-display mt-2 max-sm:mt-1.5 [@media(max-height:600px)]:mt-1 max-w-[24ch] max-sm:max-w-none leading-tight font-semibold tracking-[-0.02em] text-balance transition-[font-size] duration-300 ${
+                phase === "tapping" ? "text-[26px] max-sm:text-[min(23px,6.1vw)] lg:text-[34px] side:text-[21px]" : "text-[19px] lg:text-[22px]"
               }`}
             >
               <span className="sr-only">{circleInstruction(round)}</span>
@@ -370,42 +375,37 @@ function Board({ load, game: g }: { load: Extract<Game["load"], { status: "ready
             <Summary number={number} preview={preview} rounds={rounds} states={g.game.rounds} viewing={viewing} onView={view} othersLine={othersLine} />
           ) : phase === "tapping" ? (
             <div key="tapping" className="flex flex-col gap-2.5 [@media(max-height:600px)]:gap-2">
-              <div className={`goal-box -mx-1 -mt-1 flex min-h-[86px] max-[374px]:min-h-[104px] max-[359px]:min-h-[97px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !placed && !state.again ? "goal-box-on" : ""}`}>
-                <CircleDemo />
-                <p className={`px-1 text-[14px] leading-snug max-[359px]:text-[13px] ${missed ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
-                  {missed
-                    ? `That's off the map. Tap somewhere in ${round.country}.`
-                    : placed
-                      ? <><span className="font-semibold text-ink">Smaller is better.</span> Drag to adjust, then lock it in. The circle grows by itself until it holds half the population.</>
-                      : state.again && last
-                        ? widthRatio(round.best, last.km)
-                          ? `Second try. Your first circle was ${widthRatio(round.best, last.km)} as wide as the smallest and scored ${last.score}. Can you get it smaller?`
-                          : "Second try, just for fun: your first circle was already the smallest there is."
-                        : hint
-                          ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡.`
-                          : <><span className="font-semibold text-ink">Goal: get your 50% circle as small as you can.</span> Tap, and it grows to hold half the population. Gold is the smallest possible.</>}
-                </p>
-              </div>
+              <Instructions folded={aiming} warn={missed} line={missed ? `That's off the map. Tap somewhere in ${round.country}.` : "Drag to adjust, then lock it in."}>
+                <div className={`goal-box -mx-1 -mt-1 flex min-h-[86px] max-[374px]:min-h-[104px] max-[359px]:min-h-[97px] items-center gap-3 rounded-2xl p-1 ${sceneReady && !aiming && !state.again ? "goal-box-on" : ""}`}>
+                  <CircleDemo />
+                  <p className={`px-1 text-[14px] leading-snug max-[359px]:text-[13px] ${missed ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+                    {missed
+                      ? `That's off the map. Tap somewhere in ${round.country}.`
+                      : aiming
+                        ? <><span className="font-semibold text-ink">Smaller is better.</span> Drag to adjust, then lock it in. The circle grows by itself until it holds half the population.</>
+                        : state.again && last
+                          ? widthRatio(round.best, last.km)
+                            ? `Second try. Your first circle was ${widthRatio(round.best, last.km)} as wide as the smallest and scored ${last.score}. Can you get it smaller?`
+                            : "Second try, just for fun: your first circle was already the smallest there is."
+                          : hint
+                            ? `The ${cityCount > 1 ? "dots mark" : "dot marks"} ${biggest}. Your score isn't affected; your shared result just shows a 💡.`
+                            : <><span className="font-semibold text-ink">Goal: get your 50% circle as small as you can.</span> Tap, and it grows to hold half the population. Gold is the smallest possible.</>}
+                  </p>
+                </div>
+              </Instructions>
+              <div className={AIM_BUTTONS}>
               {cityCount > 0 && (
-                <button
-                  type="button"
-                  onClick={takeHint}
-                  disabled={hint}
-                  aria-pressed={hint}
-                  className={`${BUTTON} flex items-center justify-center gap-2 bg-card ring-1 ring-ink/15 transition-shadow hover:ring-ink/35 disabled:text-ink-soft disabled:ring-ink/10`}
-                >
-                  <HintIcon on={hint} />
-                  <span>{hint ? `Showing ${biggest}` : `Hint: show ${biggest}`}</span>
-                </button>
+                <HintButton on={hint} cities={cityCount} biggest={biggest} onClick={takeHint} />
               )}
               <button
                 type="button"
                 onClick={confirm}
                 disabled={!placed}
-                className={`${BUTTON} bg-coral font-bold text-white transition-colors hover:bg-coral-strong disabled:bg-ink/10 disabled:text-ink-faint`}
+                className={`${BUTTON} max-sm:flex-1 bg-coral font-bold text-white transition-colors hover:bg-coral-strong disabled:bg-ink/10 disabled:text-ink-faint`}
               >
                 Lock in this spot
               </button>
+              </div>
             </div>
           ) : last ? (
             <div key="result" className="flex flex-col gap-2">

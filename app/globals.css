@@ -611,6 +611,56 @@ button:not(:disabled),
       0 0 0 11px transparent;
   }
 }
+/* On a phone the instructions fold down to one line at the first touch, so the board gets their room
+   while the player aims (developer's call, 2026-12-29). The card's height is what the board is framed
+   by, so the country grows along with the fold. Opening again is instant: the board changes then too. */
+.fold-line {
+  display: none;
+}
+@media (max-width: 639px) {
+  .fold,
+  .fold-line {
+    display: grid;
+    grid-template-rows: 1fr;
+  }
+  .fold > *,
+  .fold-line > * {
+    min-height: 0;
+  }
+  .fold-shut {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 120ms;
+  }
+  .fold-shut > * {
+    overflow: hidden;
+    visibility: hidden;
+    transition: visibility 0s 120ms;
+  }
+  .fold-line {
+    transition:
+      grid-template-rows 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 200ms 120ms;
+  }
+  .fold-line-shut {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: none;
+  }
+  .fold-line-shut > * {
+    overflow: hidden;
+    visibility: hidden;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fold-shut,
+  .fold-shut > *,
+  .fold-line {
+    transition: none;
+  }
+}
 /* Slice Fraction: the day's share as a picture (app/slice/FractionDemo.tsx). The cut runs down, the
    piece takes its colour, both shares appear, and it starts again. */
 .fraction-demo-line {

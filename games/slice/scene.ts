@@ -867,7 +867,10 @@ export class SliceScene {
     const v = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * free); // the band's half-angle
     const hor = Math.atan(Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2) * aspect);
     // Drawing: seen from the south at a gentle tilt, the board's depth looks shorter by cos(tilt).
-    this.drawView.radius = Math.max(w / 2 / Math.tan(hor), (h * Math.cos(this.drawView.polar)) / 2 / Math.tan(v) + TOP) * 1.08;
+    // A phone has no width to waste, but keeps about 24 px clear: a line begun right at the edge
+    // would be the browser's back swipe.
+    const across = (w / 2 / Math.tan(hor)) * (this.container.clientWidth < 640 ? 1 : 1.08);
+    this.drawView.radius = Math.max(across, ((h * Math.cos(this.drawView.polar)) / 2 / Math.tan(v) + TOP) * 1.08);
     // The reveal swings round to any side, so fit the country's whole diagonal (a
     // circle around it) rather than its width or depth.
     const r = Math.hypot(w, h) / 2;
@@ -913,7 +916,9 @@ export class SliceScene {
   protected resize() {
     const { clientWidth: w, clientHeight: h } = this.container;
     if (!w || !h) return;
-    this.renderer.setSize(w, h);
+    // Only when it changed: it clears the canvas, and the insets can move every frame (a folding card).
+    const now = this.renderer.getSize(new THREE.Vector2());
+    if (now.x !== w || now.y !== h) this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     // Centre the picture in the free band rather than the screen: shift the view so the
     // camera's centre lands halfway between the top interface and the bottom card (and left of

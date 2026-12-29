@@ -3,7 +3,7 @@
 // What Slice's two boards share: the cut (SliceGame.tsx, Classic and Fraction) and the circle
 // (CircleGame.tsx). Moved out of SliceGame on 2026-12-28 so the two can't drift apart.
 
-import { HintMark } from "@/games/slice/HintIcon";
+import { HintIcon, HintMark } from "@/games/slice/HintIcon";
 import Link from "next/link";
 import { useSyncExternalStore, type ReactNode } from "react";
 import Countdown from "@/components/Countdown";
@@ -74,12 +74,50 @@ export function boardInsets(board: HTMLElement | null, top: HTMLElement | null, 
 }
 
 /** Where the text and the card sit: one over the other, or side by side on a phone held sideways. */
-export const TOP_BLOCK = "pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-[600px] p-4 lg:pt-6 side:right-[min(340px,46vw)] side:mx-0 side:max-w-none side:py-3";
+export const TOP_BLOCK = "pointer-events-none absolute inset-x-0 top-0 mx-auto max-w-[600px] p-4 max-sm:pt-3 lg:pt-6 side:right-[min(340px,46vw)] side:mx-0 side:max-w-none side:py-3";
 export const CARD_BLOCK = "pointer-events-none absolute inset-x-0 bottom-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] side:left-auto side:w-[min(340px,46vw)]";
 const DOUBLE_TAP_MS = 500;
 /** Next takes Keep's place on the card, so the second half of a double tap on Keep would skip the
  *  reveal it brings: true for a tap too soon after it. */
 export const tooSoon = (keptAt: number) => performance.now() - keptAt < DOUBLE_TAP_MS;
+
+/** What to do, on the card while aiming: `children`, or on a phone only `line` once the player has
+ *  started (`folded`), so the board gets the room. */
+export function Instructions({ folded, line, warn, children }: { folded: boolean; line: ReactNode; warn: boolean; children: ReactNode }) {
+  return (
+    <div>
+      <div className={`fold ${folded ? "fold-shut" : ""}`}>
+        <div>{children}</div>
+      </div>
+      <div className={`fold-line ${folded ? "" : "fold-line-shut"}`}>
+        <p className={`px-1 pt-0.5 text-center text-[14px] leading-snug max-[359px]:text-[13px] ${warn ? "font-semibold text-coral-deep" : "text-ink-soft"}`} aria-live="polite">
+          {line}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/** Hint and the main button: a row on a phone, where every line of the card is taken from the board. */
+export const AIM_BUTTONS = "flex flex-col gap-2.5 max-sm:flex-row max-sm:gap-2 [@media(max-height:600px)]:gap-2";
+
+export function HintButton({ on, cities, biggest, onClick }: { on: boolean; cities: number; biggest: string; onClick: () => void }) {
+  const few = cities > 1 ? `${cities} cities` : "1 city";
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={on}
+      aria-pressed={on}
+      aria-label={on ? `Showing ${biggest}` : `Hint: show ${biggest}`}
+      className={`${BUTTON} flex items-center justify-center gap-2 bg-card ring-1 ring-ink/15 transition-shadow hover:ring-ink/35 disabled:text-ink-soft disabled:ring-ink/10 max-sm:shrink-0 max-sm:gap-1.5 max-sm:pr-4`}
+    >
+      <HintIcon on={on} />
+      <span className="max-sm:hidden">{on ? `Showing ${biggest}` : `Hint: show ${biggest}`}</span>
+      <span className="sm:hidden">{on ? `${few} shown` : `Hint: ${few}`}</span>
+    </button>
+  );
+}
 
 /** Turns something on the map on or off. Says which by more than colour: a tick when it's on. */
 export function OverlayChip({ label, on, onClick }: { label: ReactNode; on: boolean; onClick: () => void }) {
