@@ -36,7 +36,8 @@ export function crosses(round: Round, line: Line): boolean {
  *  to the target is the one the player meant to cut off (for 1/3, either the third or
  *  the two thirds can be "the slice"; the player shouldn't have to pick a side). */
 export function positiveCounts(positiveShare: number, target: number): boolean {
-  return Math.abs(positiveShare - target) <= Math.abs(1 - positiveShare - target);
+  // The hair: at a half both sides are equally close, and rounding mustn't pick between them.
+  return Math.abs(positiveShare - target) <= Math.abs(1 - positiveShare - target) + 1e-9;
 }
 
 /** The perfect cut at the player's angle: the line parallel to `line` that cuts off

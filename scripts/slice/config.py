@@ -14,6 +14,7 @@ UCDB_GPKG = HERE / "GHS_UCDB_GLOBE_R2024A" / "GHS_UCDB_GLOBE_R2024A.gpkg"
 UCDB_LAYER = "GHSL_UCDB_THEME_GENERAL_CHARACTERISTICS_GLOBE_R2024A"
 OUT_DIR = HERE / "out"
 PUZZLE_DIR = HERE.parent.parent / "public" / "data" / "slice"
+FRACTION_DIR = HERE.parent.parent / "public" / "data" / "slice-fraction"
 
 # --- The hint's cities (top_cities) ---
 HINT_CITIES = 3  # by 2025 population of their urban centre (generate.py top_cities)
@@ -121,6 +122,16 @@ DEFAULT_DAYS = 10
 # switched from halves to a third or a tenth, so every round became a half). The game
 # still plays other targets and "area" rounds if a file has them.
 DAY_ROUNDS = [("population", 1 / 2)] * 4
+# --- Slice Fraction (`generate --fraction`) ---
+# Its own daily puzzles, asking for one share all day, in turn. The site works out the day's
+# share from the same list (games/slice/modes.ts FRACTION_TARGETS): change both together.
+FRACTION_TARGETS = [1 / 4, 1 / 3, 3 / 4, 1 / 10]
+# Classic's puzzle number on Fraction's first day (lib/daily.ts FIRST_DAY): 29 December 2026.
+FRACTION_FIRST_DAY = 70
+# No country twice in Fraction within this many days, nor in both modes within this many days
+# of each other. Both modes share one pool, so Fraction's gaps are shorter than Classic's.
+FRACTION_REUSE_DAYS = 14
+FRACTION_CLASSIC_GAP = 4
 # Natural Earth's short names, as a sentence says them ("Cut off a third of
 # the Philippines' people").
 DISPLAY_NAMES = {

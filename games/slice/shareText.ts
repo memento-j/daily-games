@@ -13,8 +13,14 @@
 // hint; one line saying what the game is; the address. Pure, unit tested.
 
 import { flagEmoji } from "../../lib/flags";
+import { fractionWords } from "./words";
 
 export const SLICE_PITCH = "Split a country's population in half with one line";
+
+/** The pitch for a puzzle that asks for another share ("a third of"). */
+export function slicePitch(target: number): string {
+  return target === 0.5 ? SLICE_PITCH : `Cut off ${fractionWords(target)} of a country's population with one line`;
+}
 
 export type ShareRound = { iso?: string; score: number; hinted: boolean };
 
@@ -24,6 +30,7 @@ export function sliceShareText({
   points,
   maxPoints,
   rounds,
+  target = 0.5,
   streak = 0,
   flags,
   url,
@@ -33,6 +40,8 @@ export function sliceShareText({
   points: number;
   maxPoints: number;
   rounds: ShareRound[];
+  /** What the day asked for: a half, or Fraction's share. */
+  target?: number;
   /** The current streak, days; under 2 shows none (as the results screen). */
   streak?: number;
   /** Flags where the device draws them (`canShowFlags`), else the codes. */
@@ -47,5 +56,5 @@ export function sliceShareText({
     })
     .join(" · ");
   const first = [`${game} #${number}`, `${points}/${maxPoints}`, ...(streak >= 2 ? [`🔥 ${streak}-day streak`] : [])].join(" · ");
-  return [first, line, SLICE_PITCH, url].join("\n");
+  return [first, line, slicePitch(target), url].join("\n");
 }

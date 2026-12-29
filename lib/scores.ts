@@ -15,7 +15,7 @@ import type { CutPayload } from "./cuts";
 import { debugDay } from "./devDay";
 import { getSetting, removeOldDeviceId, setSetting } from "./storage";
 
-export type ScoreGame = "slice" | "downstream";
+export type ScoreGame = "slice" | "downstream" | "slice_fraction";
 
 export type ScoreCount = { score: number; count: number };
 export type RoundScoreCount = ScoreCount & { round: number }; // round is 1-based
@@ -38,6 +38,7 @@ export type ScoreSubmission = {
  *  each one is its own bar; on both games the total's chart is about 20 bars. */
 export const CHART_SCALES: Record<ScoreGame, { maxRound: number; rounds: number; totalBucket: number; roundBucket: number }> = {
   slice: { maxRound: 100, rounds: 4, totalBucket: 20, roundBucket: 5 },
+  slice_fraction: { maxRound: 100, rounds: 4, totalBucket: 20, roundBucket: 5 },
   downstream: { maxRound: 4, rounds: 5, totalBucket: 1, roundBucket: 1 },
 };
 

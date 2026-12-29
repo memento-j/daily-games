@@ -32,7 +32,7 @@ import { getSetting, setSetting, subscribe } from "@/lib/storage";
 import { useTheme } from "@/lib/useTheme";
 import { GAME_NAME } from "@/games/slice/config";
 import { loadCuts, type CutsResponse } from "@/lib/cuts";
-import { crowdFor, cutMode, MIN_CUTS, type Crowd } from "@/games/slice/crowd";
+import { crowdFor, cutMode, type Crowd } from "@/games/slice/crowd";
 import { crosses, perfectLine, share } from "@/games/slice/cut";
 import { hinted, MAX_TRIES, triesLeft, type SavedCut } from "@/games/slice/game";
 import { HintIcon, HintMark } from "@/games/slice/HintIcon";
@@ -40,13 +40,16 @@ import { lineThrough } from "@/games/slice/geometry";
 import { otherPractice, PRACTICE, type PracticeCountry } from "@/games/slice/practice";
 import type { SliceScene } from "@/games/slice/scene";
 import { drawSliceCard } from "@/games/slice/shareCard";
-import { GAME_KEY, PREVIEW_KEY, storageKeyFor } from "@/games/slice/schedule";
-import { bandOf, formatShare, HALF_EVERY_POINTS, MAX_SCORE, maxScore, missOf, scoreCut, totalScore } from "@/games/slice/scoring";
+import { firstDay, gameTitle, type SliceMode } from "@/games/slice/modes";
+import { useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
+import { storageKeyFor } from "@/games/slice/schedule";
+import { bandOf, formatShare, halfEvery, MAX_SCORE, maxScore, missOf, scoreCut, totalScore } from "@/games/slice/scoring";
 import { isMuted, setMuted, sound } from "@/games/slice/sound";
 import type { Puzzle, Round } from "@/games/slice/types";
 import { useSliceGame, type Load } from "@/games/slice/useSliceGame";
 import { useStats, useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
 import { useTodayResult as useDownstreamToday } from "@/games/downstream/useTodayResult";
+import ModeTabs from "./ModeTabs";
 import { capitalise, fractionWords, goal, instruction, measure, perfectLineText, possessive } from "@/games/slice/words";
 
 // One word for each band (bandOf in scoring.ts: up to 1 point off, up to 5, under 10, 10 or more).
@@ -67,12 +70,12 @@ export default function SliceGame() {
 }
 
 function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; game: ReturnType<typeof useSliceGame> }) {
-  const { number, puzzle, preview, practice } = load;
+  const { number, puzzle, mode, preview, practice } = load;
   const holder = useRef<HTMLDivElement>(null);
   const labelA = useRef<HTMLDivElement>(null);
   const labelB = useRef<HTMLDivElement>(null);
   const perfectLabel = useRef<HTMLDivElement>(null);
-  const crowdLabel = useRef<HTMLDivElement>(null);
+  const crowdKey = useRef<HTMLDivElement>(null);
   const cityLabels = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const cityLeaders = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)];
   const top = useRef<HTMLDivElement>(null);
@@ -121,7 +124,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           setMessage(null);
         });
         scene.current = made;
-        made.setCrowdLabel(crowdLabel.current!);
+        made.setCrowdKey(crowdKey.current!);
         made.setCityLabels(
           cityLabels.map((r) => r.current!),
           cityLeaders.map((r) => r.current!),
@@ -193,7 +196,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
         perfectLine(round, cut.line),
         share(round, cut.line),
         scoreCut(round, cut.line).positive,
-        bandOf(missOf(cut.share, round.target)),
+        bandOf(missOf(cut.share, round.target), round.target),
         () => setRevealDone(true),
         { instant: true },
       );
@@ -222,7 +225,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
   }, [sceneReady, overlaysOpen, perfectOn, finished, key]);
 
-  // Other players' cuts, for the Crowd chip (their moment as the round settles has already
+  // Other players' cuts, for their chip (their moment as the round settles has already
   // been set up by then; setCrowd ignores a crowd it has).
   useEffect(() => {
     if (!sceneReady || !overlaysOpen) return;
@@ -275,7 +278,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     // The last try settles the round, so the crowd and the perfect cut come before the split.
     const settles = g.game.tries + 1 >= MAX_TRIES;
     const around = settles && others ? crowdFor(round, line, others.cuts) : null;
-    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss), () => setRevealDone(true), {
+    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss, round.target), () => setRevealDone(true), {
       before: settles ? { crowd: around, perfect: perfectOn } : null,
     });
     if (around) crowdShown(around);
@@ -348,7 +351,6 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
       <div ref={labelA} className={LABEL} style={{ opacity: 0 }} />
       <div ref={labelB} className={LABEL} style={{ opacity: 0 }} />
       <div ref={perfectLabel} className={`${LABEL} bg-ink! text-[13px]! text-card`} style={{ opacity: 0 }} />
-      <div ref={crowdLabel} className={`${LABEL} text-[13px]! whitespace-nowrap text-ink-soft`} style={{ opacity: 0 }} />
       {cityLabels.map((ref, i) => (
         <div key={i} ref={ref} className={CITY_LABEL} style={{ opacity: 0 }} aria-hidden="true">
           <span className="size-1 shrink-0 rounded-full bg-ink" />
@@ -384,9 +386,14 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           </div>
         </div>
 
+        {!practice && (finished || (g.game.round === 0 && g.game.tries === 0)) && <ModeTabs current={mode} />}
+
         {finished && practice ? null : finished ? (
-          <p className="font-display mt-4 max-w-[28ch] text-[17px] leading-snug font-semibold lg:text-[20px]">
-            <span className="text-ink-faint">Round {roundIndex + 1}.</span> {instruction(round)}
+          <p className="font-display mt-3 max-w-[28ch] text-[17px] leading-snug font-semibold lg:mt-4 lg:text-[20px]">
+            <span className="text-ink-faint">Round {roundIndex + 1}.</span>{" "}
+            {/* One line on a phone, where the tabs, the chips and the sheet leave the board little room. */}
+            <span className="max-sm:hidden">{instruction(round)}</span>
+            <span className="sm:hidden">{capitalise(round.country)}, {fractionWords(round.target)}</span>
           </p>
         ) : (
           <>
@@ -442,9 +449,21 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           <div className={`mt-2 flex gap-1.5 ${overlaysOpen ? "pointer-events-auto" : "invisible"}`}>
             <OverlayChip label="Cities" on={citiesOn} onClick={toggleCities} />
             <OverlayChip label="Perfect cut" on={perfectOn} onClick={togglePerfect} />
-            {crowd && <OverlayChip label="Crowd" on={crowdOn} onClick={toggleCrowd} />}
+            {crowd && <OverlayChip label={<span>Similar cuts<span className="max-[359px]:hidden"> by others</span></span>} on={crowdOn} onClick={toggleCrowd} />}
           </div>
         )}
+        {/* Whose line is whose, while other players' cuts are up (the scene fades it with them).
+            In the chips' place until they appear, then just under them. */}
+        <div
+          ref={crowdKey}
+          className={`absolute left-4 flex items-center gap-3 rounded-full bg-card px-3 py-1.5 text-xs font-semibold whitespace-nowrap text-ink shadow-card ${overlaysOpen ? "top-[calc(100%-0.5rem)]" : "bottom-4"}`}
+          style={{ opacity: 0 }}
+          aria-hidden="true"
+        >
+          <KeyItem line="you" label="You" />
+          <KeyItem line="others" label={<span>Others<span className="max-[359px]:hidden"> at your angle</span></span>} />
+          {perfectOn && <KeyItem line="perfect" label="Perfect cut" />}
+        </div>
       </div>
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -461,7 +480,7 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
           {finished && practice ? (
             <PracticeSummary country={practice} cut={g.game.cuts[0]} hinted={!!g.game.hints[0]} crowdLine={<CrowdLine round={round} others={others} crowd={crowd} />} />
           ) : finished ? (
-            <Summary number={number} preview={preview} puzzle={puzzle} cuts={g.game.cuts} hints={g.game.hints} viewing={viewing} onView={viewRound} crowdLine={<CrowdLine round={round} others={others} crowd={crowd} />} />
+            <Summary number={number} mode={mode} preview={preview} puzzle={puzzle} cuts={g.game.cuts} hints={g.game.hints} viewing={viewing} onView={viewRound} crowdLine={<CrowdLine round={round} others={others} crowd={crowd} />} />
           ) : g.phase === "cutting" ? (
             // Keyed apart from the result below: sharing one element, the result text
             // arrived at full opacity and faded out before the reveal (a flash of the score).
@@ -509,22 +528,22 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
             <div key="result" className="flex flex-col gap-2">
               <p className="px-1 text-[15px] leading-snug">
                 <span className="font-semibold">
-                  {BAND_WORDS[bandOf(missOf(cut.share, round.target))]}. {cut.score} points.
+                  {BAND_WORDS[bandOf(missOf(cut.share, round.target), round.target)]}. {cut.score} points.
                 </span>{" "}
                 You cut off {formatShare(cut.share)}. The aim was {formatShare(round.target)}.
               </p>
               <p className="px-1 text-[13px] leading-snug text-ink-soft" aria-live="polite">
                 {g.phase === "result"
                   ? "Slice again to try to beat it, or keep it. You can see a perfect cut once you're done."
-                  : best && best !== cut
+                  : best && best.score > cut.score
                     ? `Your first cut was better: it scored ${best.score}, so that's the one that counts.`
                     : round.fact}
-                {/* The board shows this with the line and its arrow; said here for screen readers. */}
+                {/* The board shows this with the two lines; said here for screen readers. */}
                 {g.phase === "settled" && perfectOn && <span className="sr-only"> {perfectLineText(cut.line, perfectLine(round, cut.line))}</span>}
               </p>
               {g.phase === "settled" && (
                 <div className="px-1 empty:hidden">
-                  <CrowdLine round={round} others={others} crowd={crowd} />
+                  <CrowdLine round={round} others={others} crowd={crowd} secondBest={!!best && best.score > cut.score} />
                 </div>
               )}
               {g.phase === "result" ? (
@@ -582,17 +601,19 @@ function useCuts(round: Round): CutsResponse | null {
   return loaded?.round === round ? loaded.data : null;
 }
 
-/** How the crowd did on this country, in a sentence. Nothing if the cuts couldn't be loaded. */
-function CrowdLine({ round, others, crowd }: { round: Round; others: CutsResponse | null; crowd: Crowd | null }) {
+/** How this cut compares with other players', in a sentence. Nothing if the cuts couldn't be loaded.
+ *  `secondBest`: the first try was better and has just been mentioned, so say which cut this is about. */
+function CrowdLine({ round, others, crowd, secondBest = false }: { round: Round; others: CutsResponse | null; crowd: Crowd | null; secondBest?: boolean }) {
   if (!others) return null;
-  const text = crowd
-    ? crowd.hasLine
-      ? `The crowd's line cut off ${formatShare(crowd.share)}.`
-      : `${crowd.cuts.length} others cut ${round.country} at a similar angle.`
-    : others.total < MIN_CUTS
-      ? `You're one of the first to cut ${round.country}.`
-      : `Few others have cut ${round.country} at your angle.`;
-  return <p className="text-[13px] leading-snug text-ink-soft">{text}</p>;
+  return <p className="text-[13px] leading-snug text-ink-soft">{crowd ? comparison(crowd, secondBest) : others.cuts.length ? "No other cuts at a similar angle yet." : `You're one of the first to cut ${round.country}.`}</p>;
+}
+
+function comparison({ cuts, beaten }: Crowd, secondBest: boolean): string {
+  const closer = secondBest ? "This cut was closer" : "Closer";
+  if (cuts.length === 1) return beaten ? `${closer} than the only other cut at a similar angle.` : "The only other cut at a similar angle was as close or closer.";
+  const kind = "other cuts at a similar angle";
+  if (beaten === 0) return `All ${cuts.length} ${kind} were as close or closer.`;
+  return `${closer} than ${beaten === cuts.length ? "all" : `${beaten} of`} ${cuts.length} ${kind}.`;
 }
 
 /** The day so far in the top bar: each finished round's score, a dash for the rest, and a
@@ -619,6 +640,7 @@ function RoundScores({ scores, hints }: { scores: (number | null)[]; hints: bool
 
 function Summary({
   number,
+  mode,
   preview,
   puzzle,
   cuts,
@@ -628,6 +650,7 @@ function Summary({
   crowdLine,
 }: {
   number: number;
+  mode: SliceMode;
   preview: boolean;
   puzzle: Puzzle;
   cuts: SavedCut[];
@@ -637,20 +660,28 @@ function Summary({
   /** The crowd's sentence, for the round being viewed. */
   crowdLine: ReactNode;
 }) {
-  const stats = useStats(storageKeyFor(preview), number);
+  const stats = useStats(storageKeyFor(mode, preview), number);
   // The shared streak (both games, lib/streak.ts), as of the player's today.
   const today = useToday();
   const streak = useStreak(today?.number ?? null);
   const points = totalScore(cuts);
   const max = maxScore(cuts.length);
-  const comparison = useScoreComparison("slice", number, points, cuts.map((c) => c.score));
-  const nextGame = useNextDownstream();
-  const yesterday = useYesterdayItem("/slice/", [GAME_KEY, PREVIEW_KEY], maxScore(4));
+  const comparison = useScoreComparison(mode.scores, number, points, cuts.map((c) => c.score));
+  const target = puzzle.rounds[0].target; // Fraction asks for one share all day
+  const isClassic = mode.id === "classic";
+  // The day's other puzzles, the big card first: from Classic it's still Downstream, with
+  // Fraction under it; from Fraction it's Classic, if that was skipped.
+  const downstream = useNextDownstream();
+  const classic = useNextClassic();
+  const fraction = useNextFraction(!downstream);
+  const [nextGame, ...others] = (isClassic ? [downstream, fraction] : [classic, downstream]).filter((item) => item !== null);
+  const yesterday = useYesterdayItem(mode.path, [mode.key, mode.previewKey], maxScore(4), firstDay(mode));
   // "Slice #22 · 135/400 · 🔥 5-day streak", each round's flag and score (a 💡 if it took
   // the hint), what the game is, and the address (games/slice/shareText.ts). Yesterday's
   // puzzle never counts toward the streak, so its text has none.
   const text = sliceShareText({
-    game: GAME_NAME,
+    game: gameTitle(GAME_NAME, target),
+    target,
     number,
     points,
     maxPoints: max,
@@ -659,11 +690,12 @@ function Summary({
     flags: canShowFlags(),
     // Always the real address, whichever copy of the site is open; with https://, which every
     // app turns into a link (Discord and some email apps don't link a bare "pondo.games/slice").
-    url: `${SITE_URL}/slice`,
+    // Fraction's own address needs the slash: without it the host redirects first.
+    url: isClassic ? `${SITE_URL}/slice` : `${SITE_URL}${mode.path}`,
   });
   // The picture: one strip per round, showing how close the cut came to the aim.
   const rounds = cuts.map((c, i) => ({ share: c.share, target: puzzle.rounds[i].target, score: c.score }));
-  const card = useShareCard(JSON.stringify([number, rounds]), `slice-${number}.png`, (ctx, f) => drawSliceCard(ctx, f, number, rounds, points, max));
+  const card = useShareCard(JSON.stringify([number, rounds]), `${mode.key}-${number}.png`, (ctx, f) => drawSliceCard(ctx, f, number, rounds, points, max));
   return (
     // The sheet scrolls; its blocks keep their size (in a flex column they'd shrink to fit).
     // It's as tall as the score, the chart, its caption and the buttons need, with the next
@@ -678,12 +710,12 @@ function Summary({
         </p>
       </div>
       <StreakRow news={!preview} />
-      <ScoreSummary game="slice" comparison={comparison} score={points} today={!preview} />
-      <ShareButton game="slice" number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
+      <ScoreSummary game={mode.scores} comparison={comparison} score={points} today={!preview} />
+      <ShareButton game="slice" mode={mode.id} number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
       {/* The next game is the main action after sharing, then the quieter choices. */}
-      <NextUp from="slice" next={nextGame} tone={DOWNSTREAM_TONE} rows={[...(yesterday && !preview ? [yesterday] : []), practiceItem(number)]} />
+      <NextUp from="slice" next={nextGame} rows={[...others, ...(yesterday && !preview ? [yesterday] : []), ...(isClassic ? [practiceItem(number)] : [])]} />
       <p className="mt-3 -mb-1 text-xs text-ink-faint">
-        Each cut starts at {MAX_SCORE} and halves for every {HALF_EVERY_POINTS} percentage points off.
+        Each cut starts at {MAX_SCORE} and halves for every {halfEvery(target)} percentage points off.
       </p>
       <ol className="divide-y divide-line overflow-hidden rounded-2xl ring-1 ring-line">
         {puzzle.rounds.map((r: Round, i) => (
@@ -724,7 +756,7 @@ function Summary({
         ))}
       </ol>
       <ScoreChart
-        game="slice"
+        game={mode.scores}
         comparison={comparison}
         score={points}
         roundScores={cuts.map((c) => c.score)}
@@ -847,7 +879,7 @@ function PracticeSummary({ country, cut, hinted, crowdLine }: { country: Practic
         </a>
       )}
       {/* Then the other game: practice was pulling players away from Downstream (2026-10-27). */}
-      <NextUp from="slice" next={nextGame} tone={DOWNSTREAM_TONE} />
+      <NextUp from="slice" next={nextGame} />
       <div>
         {/* No "try again": today's puzzle is the next step (developer's call, 2026-10-23). */}
         <p className="mb-2 text-sm font-semibold text-ink-soft">Practice another</p>
@@ -868,6 +900,7 @@ function useNextDownstream(): NextUpItem | null {
   return {
     to: "downstream",
     href: "/downstream/",
+    tone: DOWNSTREAM_TONE,
     title: "Next: today's Downstream",
     description: "A raindrop lands somewhere on Earth. Which sea does it reach?",
     icon: (
@@ -879,8 +912,25 @@ function useNextDownstream(): NextUpItem | null {
   };
 }
 
+/** One line of the board's key, drawn as it is on the board: the player's and the perfect cut
+ *  dashed, other players' a few hairlines. */
+function KeyItem({ line, label }: { line: "you" | "others" | "perfect"; label: ReactNode }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <svg viewBox="0 0 18 12" className={`h-3 w-[18px] shrink-0 ${line === "you" ? "text-coral" : line === "others" ? "text-ink-soft" : "text-ink"}`} aria-hidden="true">
+        {line === "others" ? (
+          <path d="M1 2.5 17 1M1 6h16M1 9.5 17 11" fill="none" stroke="currentColor" strokeWidth="1" />
+        ) : (
+          <path d="M0 6h18" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="4.5 2.25" />
+        )}
+      </svg>
+      {label}
+    </span>
+  );
+}
+
 /** Turns something on the map on or off. Says which by more than colour: a tick when it's on. */
-function OverlayChip({ label, on, onClick }: { label: string; on: boolean; onClick: () => void }) {
+function OverlayChip({ label, on, onClick }: { label: ReactNode; on: boolean; onClick: () => void }) {
   return (
     <button
       type="button"

@@ -6,31 +6,32 @@
 import { useSyncExternalStore } from "react";
 import { getHistory, subscribe } from "@/lib/storage";
 import { computeStats, type Stats } from "@/lib/stats";
-import { getPuzzleNumber } from "@/lib/daily";
-import { GAME_KEY } from "./schedule";
+import { getPuzzleNumber, numberOn } from "@/lib/daily";
+import { MODES, type SliceMode, type SliceModeId } from "./modes";
 import type { SavedResult } from "./useSliceGame";
 
 export type TodayResult = {
-  number: number;
+  number: number; // the mode's own number, below 1 before it starts
   result: SavedResult | null; // null = not finished today
   stats: Stats;
 };
 
-let cache: { key: string; value: TodayResult } | null = null;
+const cache: Partial<Record<SliceModeId, { key: string; value: TodayResult }>> = {};
 
-function read(): TodayResult {
-  const number = getPuzzleNumber();
-  const history = getHistory<SavedResult>(GAME_KEY);
+function read(mode: SliceMode): TodayResult {
+  const number = numberOn(mode.key, getPuzzleNumber());
+  const history = getHistory<SavedResult>(mode.key);
   const key = `${number}|${JSON.stringify(history)}`;
-  if (cache?.key === key) return cache.value; // same object while nothing changed
+  const had = cache[mode.id];
+  if (had?.key === key) return had.value; // same object while nothing changed
   const value = { number, result: history[number] ?? null, stats: computeStats(history, number) };
-  cache = { key, value };
+  cache[mode.id] = { key, value };
   return value;
 }
 
 /** null during the build and first render (storage is browser-only), then the real value. */
-export function useTodayResult(): TodayResult | null {
-  return useSyncExternalStore(subscribe, read, () => null);
+export function useTodayResult(mode: SliceMode = MODES.classic): TodayResult | null {
+  return useSyncExternalStore(subscribe, () => read(mode), () => null);
 }
 
 let statsCache: { key: string; value: Stats } | null = null;

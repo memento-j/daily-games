@@ -4,6 +4,8 @@
 // the coral dashed line is the cut, the ink tick is the aim. The gap between them is the
 // miss, so a friend sees how close each cut was without learning a single country.
 
+import { gameTitle } from "./modes";
+import { fractionWords } from "./words";
 import { C, CARD_H, CARD_W, drawFooter, drawScore, drawTitle, roundRect, type Fonts } from "../../lib/shareCard";
 
 export type CardRound = { share: number; target: number; score: number };
@@ -41,11 +43,13 @@ export function drawSliceCard(ctx: CanvasRenderingContext2D, f: Fonts, number: n
   ctx.stroke();
 
   const x = sx + 72, right = sx + sw - 72;
-  drawTitle(ctx, f, "Slice", number, x, right, sy + 132);
+  const target = rounds[0]?.target ?? 0.5;
+  drawTitle(ctx, f, gameTitle("Slice", target), number, x, right, sy + 132);
   drawScore(ctx, f, points, max, x, sy + 400);
   ctx.font = `400 34px ${f.body}`;
   ctx.fillStyle = C.inkSoft;
-  ctx.fillText(`${rounds.length} countries, each cut in half by population`, x, sy + 470);
+  const aim = target === 0.5 ? "each cut in half by population" : `cut off ${fractionWords(target)} of each population`;
+  ctx.fillText(`${rounds.length} countries, ${aim}`, x, sy + 470);
 
   // One strip per round, the score at its end.
   const barW = right - x - 130, barH = 62, top = sy + 536, step = 108;

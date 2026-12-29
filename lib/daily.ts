@@ -26,6 +26,21 @@ export function getPuzzleNumber(at?: Date): number {
   return Math.floor((today - LAUNCH) / DAY_MS) + 1;
 }
 
+/** The site day of a daily game's puzzle #1, by its storage key. Games not listed started with
+ *  the site, so their puzzle number is the site day. Slice Fraction: day 70, 29 December 2026
+ *  (developer's call: as soon as possible). */
+export const FIRST_DAY: Record<string, number> = { "slice-fraction": 70 };
+
+/** A game's puzzle number on a site day (below 1: not started). */
+export function numberOn(key: string, day: number): number {
+  return day - (FIRST_DAY[key] ?? 1) + 1;
+}
+
+/** The site day of a game's puzzle: what the shared streak counts in. */
+export function siteDay(key: string, number: number): number {
+  return number + (FIRST_DAY[key] ?? 1) - 1;
+}
+
 /** 42 -> "0042", matching the generated file names. */
 export function padPuzzleNumber(n: number): string {
   return String(n).padStart(4, "0");

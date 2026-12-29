@@ -6,12 +6,13 @@
 // `useStreak` for screens, re-read whenever storage changes.
 
 import { useSyncExternalStore } from "react";
+import { siteDay } from "./daily";
 import { computeStreak, seedFrom, type Seed, type Streak } from "./streak";
 import { getHistory, getSetting, setSetting, subscribe } from "./storage";
 
 /** The daily games' storage keys (games/<game>/schedule.ts GAME_KEY). Never the preview
  *  keys: yesterday's puzzle played late doesn't count, nor does practice (saved nowhere). */
-export const STREAK_GAMES = ["slice", "downstream"];
+export const STREAK_GAMES = ["slice", "downstream", "slice-fraction"];
 
 export const SEED = "streakSeed";
 /** Milestones already celebrated (each shows once ever). */
@@ -30,7 +31,8 @@ function seed(histories: History[], today: number, save: boolean): Seed {
 }
 
 function histories(): History[] {
-  return STREAK_GAMES.map((g) => getHistory<{ points: number }>(g));
+  // By site day: a game that started later numbers its puzzles from its own first day.
+  return STREAK_GAMES.map((g) => Object.fromEntries(Object.entries(getHistory<{ points: number }>(g)).map(([n, r]) => [siteDay(g, Number(n)), r])));
 }
 
 /** Saves the migration seed if it isn't yet. Run at each site load (components/ScoreSync.tsx),

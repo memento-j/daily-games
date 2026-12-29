@@ -7,6 +7,8 @@ import { countryPages } from "./countries/data";
 import DownstreamStatus from "./DownstreamStatus";
 import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
 import { HomePeeker, TodayProgress } from "./HomeToday";
+import WhenOpen from "@/components/WhenOpen";
+import FractionStatus, { FractionNewTag } from "./FractionStatus";
 import SliceStatus from "./SliceStatus";
 import Reveal from "./Reveal";
 import HeroGround from "./HeroGround";
@@ -129,7 +131,9 @@ export default function Home() {
                 </a>
               </div>
 
-              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:gap-6">
+              {/* Two across on a phone with a third tile the full width under them; three across on a
+                  desktop. A fourth game makes it two by two everywhere. */}
+              <ul className="mt-10 grid w-full grid-cols-2 gap-3 text-left sm:gap-4 lg:mt-14 lg:has-[>:nth-child(3)]:grid-cols-3 lg:gap-6 lg:has-[>:nth-child(4)]:grid-cols-2 [&>:nth-child(3):last-child]:max-lg:col-span-2">
                 <GameTile
                   href="/slice/"
                   name="Slice"
@@ -150,6 +154,19 @@ export default function Home() {
                   peek="home-card-downstream"
                   delay={690}
                 />
+                <WhenOpen mode="fraction">
+                  <GameTile
+                    href="/slice/?mode=fraction"
+                    name="Slice Fraction"
+                    tag={<FractionNewTag />}
+                    game="fraction"
+                    alt="A Slice Fraction board: Japan cut so its south-west holds a quarter of the population"
+                    ground="bg-mat"
+                    status={<FractionStatus />}
+                    peek="home-card-slice"
+                    delay={780}
+                  />
+                </WhenOpen>
               </ul>
             </div>
           </div>
@@ -167,7 +184,17 @@ export default function Home() {
             ["Best day", "400 points"],
           ]}
           href="/slice/"
-          yesterday={<SliceYesterday />}
+          yesterday={
+            <>
+              <WhenOpen mode="fraction">
+                <a className={LINK} href="/slice/?mode=fraction">
+                  Play Slice Fraction
+                  {ARROW}
+                </a>
+              </WhenOpen>
+              <SliceYesterday />
+            </>
+          }
           ground="bg-mat"
           desktop="/home/slice-desktop.webp"
           phone="/home/slice-phone.webp"
@@ -210,7 +237,7 @@ export default function Home() {
               {[
                 ["When do new puzzles come out?", "At midnight where you are. Everyone gets the same puzzle, so you can compare scores."],
                 ["Does it cost anything?", "No. Both games are free and need no account."],
-                ["How does the streak work?", "Finish either game to count the day. Every 7 days played earns a freeze, up to 2, which covers a missed day."],
+                ["How does the streak work?", "Finish any of the day's puzzles to count the day. Every 7 days played earns a freeze, up to 2, which covers a missed day."],
                 ["Missed yesterday?", "Yesterday's puzzle stays open for one more day. Playing it late doesn't change your streak."],
                 ["Do I need an app?", "No. Both games run in the browser on a phone, a tablet or a computer."],
               ].map(([q, a], i) => (
@@ -285,20 +312,23 @@ export default function Home() {
 }
 
 /** One of today's games: its picture, its name and line, and today's status. A linked card (it lifts on hover). */
-function GameTile(props: { href: string; name: string; game: "slice" | "downstream"; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
+function GameTile(props: { href: string; name: string; tag?: React.ReactNode; game: "slice" | "downstream" | "fraction"; alt: string; ground: string; status: React.ReactNode; peek: string; delay: number }) {
   return (
     <li className="home-rise" style={{ "--d": `${props.delay}ms` } as React.CSSProperties}>
       <a
         href={props.href}
+        // The third tile runs the full width under the first two on a phone or tablet: a shallower picture.
+        data-wide={props.game === "fraction" ? "" : undefined}
         className={`card home-card ${props.peek} group flex h-full flex-col overflow-hidden rounded-[24px] border border-line bg-card transition-[translate,box-shadow] duration-300 ease-out hover:-translate-y-1.5 hover:shadow-card`}
       >
-        <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1]`}>
+        <span className={`relative block aspect-[4/3] overflow-hidden ${props.ground} sm:aspect-[16/9] lg:aspect-[2/1] group-data-wide:max-lg:aspect-[2/1] sm:group-data-wide:max-lg:aspect-[5/2]`}>
           <TileArt game={props.game} alt={props.alt} />
         </span>
-        <span className="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4">
+        <span className="flex flex-col gap-1 px-4 py-3 sm:gap-1.5 sm:px-5 sm:py-4">
           <span className="font-display text-xl leading-none font-medium tracking-[-0.03em] sm:text-2xl">
             {props.name}
             <Dot />
+            {props.tag}
           </span>
           {props.status}
         </span>

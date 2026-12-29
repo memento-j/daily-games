@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { crowdFor, cutPayload, median, medianAngle, toAngle, turn } from "../../../games/slice/crowd";
+import { crowdFor, cutPayload, toAngle, turn } from "../../../games/slice/crowd";
 import { landSegments, lineAt } from "../../../games/slice/geometry";
 import type { PeoplePoint, Ring, Round } from "../../../games/slice/types";
 
@@ -26,17 +26,6 @@ describe("angles of lines", () => {
   it("turns the short way round", () => {
     expect(turn(deg(179), deg(1))).toBeCloseTo(deg(2));
     expect(turn(deg(1), deg(179))).toBeCloseTo(deg(-2));
-  });
-
-  it("takes a median across the wrap", () => {
-    expect(turn(deg(0), medianAngle([178, 179, 1, 2, 0].map(deg)))).toBeCloseTo(0);
-    expect(turn(deg(1), medianAngle([179, 1, 40].map(deg)))).toBeCloseTo(0); // one stray cut barely matters
-    expect(medianAngle([80, 90, 95].map(deg))).toBeCloseTo(deg(90));
-  });
-
-  it("has an ordinary median", () => {
-    expect(median([3, 1, 2])).toBe(2);
-    expect(median([4, 1, 2, 3])).toBe(2.5);
   });
 
   it("writes a line the same way whichever way it was drawn", () => {
@@ -66,46 +55,44 @@ describe("landSegments", () => {
 describe("crowdFor", () => {
   const upright = (n: number) => Array.from({ length: n }, (_, i) => cut(0, 40 + (i % 5)));
 
-  it("needs five similar cuts, and fifteen for a line", () => {
-    expect(crowdFor(round, lineAt(0, 50), upright(4))).toBeNull();
-    expect(crowdFor(round, lineAt(0, 50), upright(5))?.hasLine).toBe(false);
-    expect(crowdFor(round, lineAt(0, 50), upright(15))?.hasLine).toBe(true);
+  it("shows from the first cut", () => {
+    expect(crowdFor(round, lineAt(0, 50), [])).toBeNull();
+    expect(crowdFor(round, lineAt(0, 50), upright(1))).toMatchObject({ beaten: 1 });
   });
 
-  it("counts only cuts at a similar angle", () => {
+  it("keeps to similar angles, however few", () => {
     const across = Array.from({ length: 50 }, () => cut(deg(90), 80));
-    const crowd = crowdFor(round, lineAt(0, 50), [...upright(6), ...across, cut(deg(170), -40)]);
-    expect(crowd?.cuts).toHaveLength(7);
+    const crowd = crowdFor(round, lineAt(0, 50), [...upright(10), ...across, cut(deg(170), -40)]);
+    expect(crowd?.cuts).toHaveLength(11);
+    expect(crowdFor(round, lineAt(0, 50), [...upright(1), ...across])?.cuts).toHaveLength(1);
+    expect(crowdFor(round, lineAt(0, 50), across)).toBeNull();
   });
 
-  it("finds the middle line and what it cuts off, on the player's side", () => {
-    const cuts = upright(15);
-    const right = crowdFor(round, lineAt(0, 50), cuts)!;
-    expect(right.middle.offset).toBeCloseTo(42);
-    expect(right.share).toBeCloseTo(0.58);
-    // The same cut drawn the other way round: the other piece counts.
-    expect(crowdFor(round, lineAt(Math.PI, -50), cuts)!.share).toBeCloseTo(0.42);
+  it("counts the cuts the player's was closer than, whichever way it was drawn", () => {
+    const cuts = upright(5); // 40, 41, 42, 43, 44: 10 to 6 points off
+    expect(crowdFor(round, lineAt(0, 50), cuts)!.beaten).toBe(5);
+    expect(crowdFor(round, lineAt(0, 58), cuts)!.beaten).toBe(2); // 8 off: a tie isn't beaten
+    expect(crowdFor(round, lineAt(Math.PI, -58), cuts)!.beaten).toBe(2);
+    expect(crowdFor(round, lineAt(0, 80), cuts)!.beaten).toBe(0);
   });
 
-  it("compares tilted cuts by where they cross the country, not by their offsets", () => {
-    // All through the centre, tilted both ways: the middle runs through the centre too.
-    const cuts = [-20, -10, 0, 10, 20].map((d) => {
-      const { normal } = lineAt(deg(d), 0);
-      return cut(...(Object.values(toAngle({ normal, offset: 50 * normal[0] + 50 * normal[1] })) as [number, number]));
-    });
-    expect(crowdFor(round, lineAt(0, 50), cuts)!.middle.offset).toBeCloseTo(50);
+  it("compares by the share asked for", () => {
+    const quarter = { ...round, target: 0.25 };
+    expect(crowdFor(quarter, lineAt(0, 30), [20, 24, 40, 77, 90].map((x) => cut(0, x)))!.beaten).toBe(2); // 5 off; 40 and 90 are 15
   });
 
   it("skips cuts that miss the country", () => {
-    expect(crowdFor(round, lineAt(0, 50), [...upright(4), cut(0, 900)])).toBeNull();
+    expect(crowdFor(round, lineAt(0, 50), [cut(0, 900)])).toBeNull();
   });
 });
 
 describe("cutPayload", () => {
-  it("sends half-the-population rounds only", () => {
+  it("sends population rounds, named by what they asked for", () => {
     const made = { line: lineAt(Math.PI, -50), share: 0.5 };
     expect(cutPayload(round, made)).toEqual({ country: "TL", mode: "half", angle: 0, offset: 50, share: 0.5 });
-    expect(cutPayload({ ...round, target: 0.1 }, made)).toBeNull();
+    expect(cutPayload({ ...round, target: 0.1 }, made)?.mode).toBe("fraction10");
+    expect(cutPayload({ ...round, target: 1 / 3 }, made)?.mode).toBe("fraction33");
+    expect(cutPayload({ ...round, mode: "area" }, made)).toBeNull();
     expect(cutPayload({ ...round, iso: undefined }, made)).toBeNull();
   });
 });

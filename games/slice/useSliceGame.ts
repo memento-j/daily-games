@@ -9,8 +9,8 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { track } from "@/lib/analytics";
-import { getPuzzleNumber, padPuzzleNumber } from "@/lib/daily";
-import { sendPracticeCut, type CutPayload } from "@/lib/cuts";
+import { getPuzzleNumber, numberOn, padPuzzleNumber } from "@/lib/daily";
+import { rememberOwnCuts, sendPracticeCut, type CutPayload } from "@/lib/cuts";
 import { newScoreId, queueScore } from "@/lib/scores";
 import { streakAfterFinish } from "@/lib/streakEvents";
 import { readStreak } from "@/lib/useStreak";
@@ -19,7 +19,8 @@ import { cutPayload } from "./crowd";
 import { hintCount, initialState, isValidState, phase, step, withHints, type Action, type GameState, type Phase, type SavedCut } from "./game";
 import { practiceCountry, practicePuzzle, type PracticeCountry } from "./practice";
 import { maxScore, totalScore } from "./scoring";
-import { GAME_KEY, puzzleToPlay, storageKeyFor } from "./schedule";
+import { MODES, modeFrom, type SliceMode } from "./modes";
+import { puzzleToPlay, storageKeyFor } from "./schedule";
 import type { Puzzle } from "./types";
 
 // `points` feeds the shared streaks and stats (lib/stats.ts averages it). `hints`: which
@@ -32,7 +33,7 @@ export type Load =
   | { status: "comingSoon" }
   | { status: "missing" }
   | { status: "noPractice" } // ?country= names a country that isn't open for practice
-  | { status: "ready"; number: number; puzzle: Puzzle; preview: boolean; practice: PracticeCountry | null };
+  | { status: "ready"; number: number; puzzle: Puzzle; mode: SliceMode; preview: boolean; practice: PracticeCountry | null };
 
 export type SliceGameState = {
   load: Load;
@@ -44,10 +45,11 @@ export type SliceGameState = {
 
 export function useSliceGame(): SliceGameState {
   // ?puzzle=N plays yesterday's puzzle (lib/schedule.ts); ?country=japan practises one
-  // past country (games/slice/practice.ts).
+  // past country (games/slice/practice.ts); ?mode=fraction is another way to play (modes.ts).
   const params = useSearchParams();
   const override = params.get("puzzle");
   const countryParam = params.get("country");
+  const mode = modeFrom(params.get("mode"));
   const [load, setLoad] = useState<Load>({ status: "loading" });
   const [game, setGame] = useState<GameState>(initialState);
 
@@ -75,19 +77,19 @@ export function useSliceGame(): SliceGameState {
       }
       // Always a fresh start: practice is saved nowhere.
       setGame(initialState);
-      setLoad({ status: "ready", number: country.puzzle, puzzle, preview: true, practice: country });
+      setLoad({ status: "ready", number: country.puzzle, puzzle, mode: MODES.classic, preview: true, practice: country });
     }
     async function loadPuzzle() {
       if (countryParam !== null) return loadPractice();
-      const { number, preview } = puzzleToPlay(override);
-      const storageKey = storageKeyFor(preview);
+      const { number, preview } = puzzleToPlay(override, numberOn(mode.key, getPuzzleNumber()));
+      const storageKey = storageKeyFor(mode, preview);
       if (!Number.isInteger(number) || number < 1) {
         setLoad({ status: "comingSoon" });
         return;
       }
       let puzzle: Puzzle | null = null;
       try {
-        const res = await fetch(`/data/slice/${padPuzzleNumber(number)}.json`);
+        const res = await fetch(`${mode.data}/${padPuzzleNumber(number)}.json`);
         if (res.ok) puzzle = (await res.json()) as Puzzle;
       } catch {
         // offline or similar: treated like a missing puzzle below
@@ -100,23 +102,23 @@ export function useSliceGame(): SliceGameState {
       // Already finished? Show the summary. Half-way through? Resume. Yesterday's puzzle
       // counts as finished if it was played on its own day too (the real key), so it
       // shows that result rather than starting a fresh catch-up game.
-      const finished = getResult<SavedResult>(storageKey, number) ?? (preview ? getResult<SavedResult>(GAME_KEY, number) : null);
+      const finished = getResult<SavedResult>(storageKey, number) ?? (preview ? getResult<SavedResult>(mode.key, number) : null);
       const saved = getInProgress<unknown>(storageKey, number);
       if (finished) setGame({ ...initialState, round: puzzle.rounds.length, cuts: finished.cuts, hints: finished.hints ?? [] });
       else if (isValidState(saved, puzzle)) setGame(withHints(saved));
       else setGame(initialState);
-      setLoad({ status: "ready", number, puzzle, preview, practice: null });
+      setLoad({ status: "ready", number, puzzle, mode, preview, practice: null });
     }
     loadPuzzle();
     return () => {
       cancelled = true;
     };
-  }, [override, countryParam]);
+  }, [override, countryParam, mode]);
 
   function act(action: Action) {
     if (load.status !== "ready") return;
     const { number, puzzle } = load;
-    const storageKey = storageKeyFor(load.preview);
+    const storageKey = storageKeyFor(load.mode, load.preview);
     const next = step(game, action, puzzle);
     if (next === game) return;
     setGame(next);
@@ -133,7 +135,7 @@ export function useSliceGame(): SliceGameState {
       return;
     }
     // Analytics (lib/analytics.ts): the first cut of a fresh puzzle and the finished day.
-    const play = { game: "slice", puzzle: number, preview: load.preview } as const;
+    const play = { game: "slice", mode: load.mode.id, puzzle: number, preview: load.preview } as const;
     if (action.type === "cut" && game.round === 0 && game.tries === 0) track("puzzle_started", play);
     if (phase(next, puzzle) === "finished") {
       const scoreId = newScoreId() ?? undefined;
@@ -143,14 +145,16 @@ export function useSliceGame(): SliceGameState {
       clearInProgress(storageKey);
       // For the comparison with other players; the summary sends it. (Practice returned above.)
       if (scoreId) {
+        const cuts = next.cuts.map((c, i) => cutPayload(puzzle.rounds[i], c)).filter((c): c is CutPayload => c !== null);
+        rememberOwnCuts(cuts);
         queueScore({
           deviceId: scoreId,
-          game: "slice",
+          game: load.mode.scores,
           puzzle: number,
           totalScore: totalScore(next.cuts),
           roundScores: next.cuts.map((c) => c.score),
           hintsUsed: next.cuts.map((_, i) => !!next.hints[i]),
-          cuts: next.cuts.map((c, i) => cutPayload(puzzle.rounds[i], c)).filter((c): c is CutPayload => c !== null),
+          cuts,
         });
       }
       // After saving, so the shared streak includes today (lib/streak.ts); yesterday's puzzle

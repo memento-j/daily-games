@@ -16,6 +16,10 @@ export type NextUpItem = {
   title: string;
   description?: string;
   icon: ReactNode;
+  /** Its colours as the big card: in the look of the game it leads to. */
+  tone?: string;
+  /** Something this player hasn't tried yet: a small "New" beside the title. */
+  isNew?: boolean;
   /** A plain link: a fresh page load, which starts a game's board cleanly. */
   fullLoad?: boolean;
 };
@@ -35,18 +39,20 @@ function ItemLink({ item, className, onClick, children }: { item: NextUpItem; cl
   );
 }
 
+/** "New", beside a way to play this player hasn't tried. */
+export function NewTag() {
+  return <span className="shrink-0 rounded-full bg-coral-soft px-1.5 py-0.5 text-[10px] leading-none font-bold text-coral-deep">New</span>;
+}
+
 export default function NextUp({
   from,
   next,
-  tone,
   rows = [],
 }: {
   /** The game whose results these are. */
   from: "slice" | "downstream";
   /** The other game, while it's still to play today. */
   next?: NextUpItem | null;
-  /** The next-game card's colours: in the look of the game it leads to. */
-  tone?: string;
   /** The quieter choices under it. */
   rows?: NextUpItem[];
 }) {
@@ -56,10 +62,13 @@ export default function NextUp({
   return (
     <div className="flex flex-col gap-2">
       {next && (
-        <ItemLink item={next} onClick={clicked(next.to, 1)} className={`group flex items-center gap-3 rounded-2xl p-3 ring-1 transition-shadow ${tone ?? ""}`}>
+        <ItemLink item={next} onClick={clicked(next.to, 1)} className={`group flex items-center gap-3 rounded-2xl p-3 ring-1 transition-shadow ${next.tone ?? ""}`}>
           <span className="shrink-0">{next.icon}</span>
           <span className="min-w-0 flex-1">
-            <span className="block text-sm font-semibold">{next.title}</span>
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              {next.title}
+              {next.isNew && <NewTag />}
+            </span>
             {next.description && <span className="block text-xs text-ink-soft">{next.description}</span>}
           </span>
           <Arrow className="size-4 text-ink-soft" />
@@ -70,9 +79,12 @@ export default function NextUp({
           {rows.map((row, i) => (
             <li key={row.to}>
               <ItemLink item={row} onClick={clicked(row.to, firstRow + i)} className="group flex min-h-11 items-center gap-2.5 px-3 py-2 transition-colors hover:bg-land">
-                <span className="grid size-6 shrink-0 place-items-center">{row.icon}</span>
+                <span className="grid size-6 shrink-0 place-items-center [&>svg]:max-h-6 [&>svg]:max-w-6">{row.icon}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13px] leading-tight font-semibold">{row.title}</span>
+                  <span className="flex items-center gap-1.5 text-[13px] leading-tight font-semibold">
+                    <span className="truncate">{row.title.replace("Next: today's", "Today's")}</span>
+                    {row.isNew && <NewTag />}
+                  </span>
                   {row.description && <span className="block truncate text-xs leading-snug text-ink-faint">{row.description}</span>}
                 </span>
                 <Arrow className="size-3.5 text-ink-faint" />

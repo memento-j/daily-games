@@ -9,7 +9,7 @@ import { PeekerParts } from "@/components/Peeker";
 import { useUnplayedYesterday } from "@/components/YesterdayLink";
 import { GAME_KEY as DOWNSTREAM_KEY, PREVIEW_KEY as DOWNSTREAM_PREVIEW } from "@/games/downstream/schedule";
 import { useTodayResult as useDownstreamToday } from "@/games/downstream/useTodayResult";
-import { GAME_KEY as SLICE_KEY, PREVIEW_KEY as SLICE_PREVIEW } from "@/games/slice/schedule";
+import { MODES } from "@/games/slice/modes";
 import { useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
 
 function YesterdayChip({ done, yesterday, path, name }: { done: boolean; yesterday: number; path: string; name: string }) {
@@ -37,7 +37,7 @@ function YesterdayChip({ done, yesterday, path, name }: { done: boolean; yesterd
 
 export function SliceYesterday() {
   const today = useSliceToday();
-  const yesterday = useUnplayedYesterday([SLICE_KEY, SLICE_PREVIEW]);
+  const yesterday = useUnplayedYesterday([MODES.classic.key, MODES.classic.previewKey]);
   return <YesterdayChip done={!!today?.result} yesterday={yesterday} path="/slice/" name="Slice" />;
 }
 

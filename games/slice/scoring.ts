@@ -18,11 +18,23 @@
 // target, so 3 points off was fine at 50% but poor at 10%; a tester found that
 // inconsistent.)
 
+// Slice Fraction (developer's call, 2026-12-28): the same scoring for a quarter, a third and three
+// quarters. A tenth halves every 5 points instead: at 8, cutting off almost nobody scored 42.
+
 import { positiveCounts, share } from "./cut";
 import type { Line, Round } from "./types";
 
 export const MAX_SCORE = 100; // a perfect cut
 export const HALF_EVERY_POINTS = 8; // the score halves for every this many percentage points off
+
+/** A tenth leaves only 10 points to be off by on one side, so it's stricter. */
+export const SMALL_TARGET = 0.15;
+export const HALF_EVERY_SMALL = 5;
+
+/** How many points off halve the score, for this target. */
+export function halfEvery(target: number): number {
+  return target < SMALL_TARGET ? HALF_EVERY_SMALL : HALF_EVERY_POINTS;
+}
 
 export type CutResult = {
   share: number; // the counted piece's share, 0..1 ("You cut off 31.4%")
@@ -36,24 +48,26 @@ export function missOf(share: number, target: number): number {
   return Math.abs(share - target);
 }
 
-/** A cut's score from its miss: 100, halving for every HALF_EVERY_POINTS points off. */
-export function scoreOf(miss: number): number {
+/** A cut's score from its miss: 100, halving for every halfEvery(target) points off. */
+export function scoreOf(miss: number, target: number): number {
   // Round the miss to a hundredth of a point first: 0.47 - 0.5 is
   // 0.030000000000000027 in floating point, and 3 points off should score exactly as 3.
   const points = Math.round(miss * 100 * 100) / 100;
-  return Math.round(MAX_SCORE * 0.5 ** (points / HALF_EVERY_POINTS));
+  return Math.round(MAX_SCORE * 0.5 ** (points / halfEvery(target)));
 }
 
 /** The words and the closing sound ("Spot on", "Pretty close", "Not bad", "Way off") go by
  *  how far off the cut is, in percentage points, not by its score: up to 1 off, up to
  *  5, under 10, then 10 or more. Lenient on purpose (developer's call, 2026-10-22:
  *  8.6 points off read "Way off", which felt harsh); "Way off" means 10+. (By miss
- *  rather than score because near 10 off, misses either side round to the same score.) */
+ *  rather than score because near 10 off, misses either side round to the same score.) On a stricter target the bands shrink
+ *  with the scoring, so the words and the score agree. */
 export const BAND_POINTS = [1, 5, 10];
 
 /** 0 = best band ... BAND_POINTS.length = way off. */
-export function bandOf(miss: number): number {
-  const points = Math.round(miss * 100 * 100) / 100; // as in scoreOf
+export function bandOf(miss: number, target: number): number {
+  // Rounded as in scoreOf.
+  const points = Math.round(((miss * 100 * HALF_EVERY_POINTS) / halfEvery(target)) * 100) / 100;
   if (points <= BAND_POINTS[0]) return 0;
   if (points <= BAND_POINTS[1]) return 1;
   return points < BAND_POINTS[2] ? 2 : 3;
@@ -65,7 +79,7 @@ export function scoreCut(round: Round, line: Line): CutResult {
   const positive = positiveCounts(s, round.target);
   const counted = positive ? s : 1 - s;
   const miss = missOf(counted, round.target);
-  return { share: counted, miss, score: scoreOf(miss), positive };
+  return { share: counted, miss, score: scoreOf(miss, round.target), positive };
 }
 
 export function totalScore(results: Pick<CutResult, "score">[]): number {

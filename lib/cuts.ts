@@ -7,12 +7,24 @@
 
 import { apiRequest, postJson } from "./api";
 import { debugDay } from "./devDay";
+import { getSetting, setSetting } from "./storage";
 
 /** A cut on the country's 0..1000 board: the line's angle (0 <= angle < pi) and offset, and
  *  the share it cut off. */
 export type CutLine = { angle: number; offset: number; share: number };
 /** A cut as sent: `country` is the ISO two-letter code, `mode` what the round asked for. */
 export type CutPayload = CutLine & { country: string; mode: string };
+// This device's own cuts, so they don't come back later as another player's: nothing on the server
+// says whose a cut is. The last few hundred, on the device only.
+const OWN_KEPT = 400;
+const nameOf = (country: string, mode: string, c: CutLine) => `${country}:${mode}:${c.angle.toFixed(5)}:${c.offset.toFixed(2)}`;
+const ownCuts = () => getSetting<string[]>("slice", "ownCuts", []);
+
+export function rememberOwnCuts(cuts: CutPayload[]): void {
+  if (debugDay() !== null || !cuts.length) return; // a pretend day's cuts are never sent
+  setSetting("slice", "ownCuts", [...ownCuts(), ...cuts.map((c) => nameOf(c.country, c.mode, c))].slice(-OWN_KEPT));
+}
+
 /** `total`: every cut saved for the country; `cuts`: a random sample of up to 300. */
 export type CutsResponse = { total: number; cuts: CutLine[] };
 
@@ -33,7 +45,8 @@ export function loadCuts(country: string, mode: string): Promise<CutsResponse | 
     .then((data) => {
       const d = data as CutsResponse | null;
       if (typeof d?.total !== "number" || !Array.isArray(d.cuts)) throw new Error("scores API: unexpected response");
-      return { total: d.total, cuts: d.cuts.filter(isCutLine) };
+      const own = new Set(ownCuts());
+      return { total: d.total, cuts: d.cuts.filter((c) => isCutLine(c) && !own.has(nameOf(country, mode, c))) };
     })
     .catch(() => {
       known.delete(key);
@@ -46,5 +59,6 @@ export function loadCuts(country: string, mode: string): Promise<CutsResponse | 
 /** Sends one practice cut, once: if it's lost, it's lost. */
 export function sendPracticeCut(puzzle: number, cut: CutPayload): void {
   if (debugDay() !== null) return; // a pretend day (dev only) never reaches the API
+  rememberOwnCuts([cut]);
   apiRequest("/api/v1/cuts", postJson({ puzzle, cut })).catch(() => {});
 }

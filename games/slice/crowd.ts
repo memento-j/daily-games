@@ -1,35 +1,32 @@
-// The crowd: other players' cuts of the same country, and the one line that sums them up.
+// The crowd: other players' cuts of the same country, and how the player's compares.
+// (Until 2026-12-28 their middle was drawn too, as "the crowd line": one line too many beside
+// the player's cut and the perfect one, and nobody could tell what it was.)
 // Pure, unit tested. lib/cuts.ts fetches and sends the cuts; scene.ts draws them.
 //
-// Only cuts at a similar angle to the player's count (developer's call, 2026-12-28): someone
+// Only cuts at a similar angle to the player's are shown, however few (developer's call, 2026-12-28): someone
 // who cut north to south is shown others who did too. Cuts of every angle at once made a
-// tangle, and their middle could be a diagonal that nobody drew.
+// tangle. Filling in with other angles while cuts were few looked disorganised too.
 //
 // A line has no direction, so its angle repeats every 180 degrees: 179 and 1 are 2 apart.
 
 import type { CutLine, CutPayload } from "../../lib/cuts";
-import { share } from "./cut";
-import { dot, landSegments, lineAt } from "./geometry";
-import type { Line, Point, Round } from "./types";
+import { scoreCut } from "./scoring";
+import { landSegments, lineAt } from "./geometry";
+import type { Line, Round } from "./types";
 
 /** How far another cut may be turned from the player's and still be similar: 22.5 degrees,
  *  so the eight compass directions stay apart. */
 export const SIMILAR_ANGLE = Math.PI / 8;
-/** Fewer similar cuts than this and there's no crowd to show. */
-export const MIN_CUTS = 5;
-/** From this many, their middle line is worth drawing. */
-export const MIN_FOR_LINE = 15;
 
 export type Crowd = {
-  cuts: Line[]; // the similar cuts
-  middle: Line; // their median, facing the same way as the player's line
-  share: number; // what `middle` cuts off, on the side the player's line faces
-  hasLine: boolean; // enough cuts to call `middle` the crowd's line
+  cuts: Line[]; // the similar cuts, at least one
+  beaten: number; // how many of them were further from the target than the player's cut
 };
 
 /** What a round asks for, as the API names it; null for rounds whose cuts aren't shared. */
 export function cutMode(round: Round): string | null {
-  return round.mode === "population" && round.target === 0.5 ? "half" : null;
+  if (round.mode !== "population") return null;
+  return round.target === 0.5 ? "half" : `fraction${Math.round(round.target * 100)}`;
 }
 
 /** The same line, always written the same way: 0 <= angle < pi. */
@@ -54,47 +51,16 @@ export function turn(from: number, to: number): number {
   return d - Math.PI * Math.round(d / Math.PI);
 }
 
-export function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-}
-
-/** The median of line angles. An ordinary median breaks where the angles wrap round (179 and
- *  1 would give 90), so it's taken around their circular mean, on doubled angles because a
- *  line repeats every half turn. */
-export function medianAngle(angles: number[]): number {
-  const mean = Math.atan2(
-    angles.reduce((sum, a) => sum + Math.sin(2 * a), 0),
-    angles.reduce((sum, a) => sum + Math.cos(2 * a), 0),
-  ) / 2;
-  return mean + median(angles.map((a) => turn(mean, a)));
-}
-
-/** The middle of a line's run across the country, or null if it misses. */
-function middleOnLand(line: Line, round: Round): Point | null {
-  const land = landSegments(line, round.outline);
-  if (!land.length) return null;
-  const a = land[0][0];
-  const b = land[land.length - 1][1];
-  return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
-}
-
-/** The crowd around the player's cut, or null when too few others cut that way. */
+/** The crowd around the player's cut, or null when nobody else has cut that way. */
 export function crowdFor(round: Round, line: Line, all: CutLine[]): Crowd | null {
   const own = toAngle(line).angle;
-  const similar: { line: Line; angle: number; middle: Point }[] = [];
-  for (const c of all) {
-    if (Math.abs(turn(own, c.angle)) > SIMILAR_ANGLE) continue;
-    const cut = lineAt(c.angle, c.offset);
-    const middle = middleOnLand(cut, round);
-    if (middle) similar.push({ line: cut, angle: c.angle, middle });
-  }
-  if (similar.length < MIN_CUTS) return null;
-  let normal = lineAt(medianAngle(similar.map((c) => c.angle)), 0).normal;
-  if (dot(normal, line.normal) < 0) normal = [-normal[0], -normal[1]]; // face the player's way
-  // Offsets are measured from the board's corner, so offsets at different angles don't compare.
-  // Each cut's middle point does: how far along the crowd's own direction does it sit?
-  const middle: Line = { normal, offset: median(similar.map((c) => dot(c.middle, normal))) };
-  return { cuts: similar.map((c) => c.line), middle, share: share(round, middle), hasLine: similar.length >= MIN_FOR_LINE };
+  const cuts = all
+    .filter((c) => Math.abs(turn(own, c.angle)) <= SIMILAR_ANGLE)
+    .map((c) => lineAt(c.angle, c.offset))
+    .filter((cut) => landSegments(cut, round.outline).length > 0);
+  if (!cuts.length) return null;
+  // To a tenth of a point, as shares are shown: a cut that reads the same isn't beaten.
+  const off = (l: Line) => Math.round(scoreCut(round, l).miss * 1000);
+  const mine = off(line);
+  return { cuts, beaten: cuts.filter((c) => off(c) > mine).length };
 }

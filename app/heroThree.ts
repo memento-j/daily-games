@@ -20,6 +20,7 @@ export type SliceData = {
   normal: [number, number];
   peopleCut: number;
   cities: [number, number][] | null;
+  countedLow?: boolean; // which side is the slice; else the one with the biggest city
 };
 export type DownstreamData = {
   frame: [number, number, number, number];
@@ -172,7 +173,7 @@ export function sliceScene(host: HTMLElement, data: SliceData): HeroScene {
   const cut = data.peopleCut;
   // The counted piece is the one holding the biggest city (the south-east coast).
   const big = data.cities?.[0] ?? [900, 700];
-  const countedLow = big[0] * nx + big[1] * ny < cut;
+  const countedLow = data.countedLow ?? big[0] * nx + big[1] * ny < cut;
 
   const paper = new THREE.MeshStandardMaterial({ roughness: 0.85 });
   const paperCounted = new THREE.MeshStandardMaterial({ roughness: 0.85 });

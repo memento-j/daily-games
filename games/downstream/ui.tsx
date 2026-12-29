@@ -6,7 +6,7 @@
 
 import Link from "next/link";
 import { useSyncExternalStore } from "react";
-import NextUp, { type NextUpItem } from "@/components/NextUp";
+import NextUp from "@/components/NextUp";
 import { ScoreChart, ScoreSummary, useScoreComparison } from "@/components/ScoreComparison";
 import ShareButton from "@/components/ShareButton";
 import StreakRow, { FreezeNote } from "@/components/StreakRow";
@@ -20,7 +20,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 import { getSetting, setSetting, subscribe } from "@/lib/storage";
 import { useStreak } from "@/lib/useStreak";
 import { useToday } from "@/lib/useToday";
-import { useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
+import { useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
 import type { GameState } from "./game";
 import { GAME_KEY, PREVIEW_KEY, storageKeyFor } from "./schedule";
 import { dropEmoji, dropPoints, maxPoints, POINTS_BY_STAGE, totalPoints, type DropResult } from "./scoring";
@@ -329,7 +329,8 @@ export function DaySummary({
   const today = useToday();
   const streak = useStreak(today?.number ?? null);
   const comparison = useScoreComparison("downstream", number, points, game.results.map(dropPoints));
-  const nextGame = useNextSlice();
+  const classic = useNextClassic();
+  const fraction = useNextFraction(!classic);
   const yesterday = useYesterdayItem("/downstream/", [GAME_KEY, PREVIEW_KEY], maxPoints(5));
   const text = shareText({
     game: "Downstream",
@@ -360,7 +361,7 @@ export function DaySummary({
         <ShareButton game="downstream" number={number} preview={preview} text={text} card={card} onTap={sound.tap} />
       </div>
       {/* The next game is the main action after sharing, then the quieter choices. */}
-      <NextUp from="downstream" next={nextGame} tone="bg-mat ring-slab-side/30 hover:ring-slab-side/70" rows={yesterday && !preview ? [yesterday] : []} />
+      <NextUp from="downstream" next={classic ?? fraction} rows={[classic && fraction, !preview && yesterday].filter((row) => !!row)} />
 
       <div>
         <p className="text-sm font-semibold text-ink-soft">{onView ? "Your drops · pick one to see its route" : "Your drops"}</p>
@@ -441,26 +442,6 @@ export function DaySummary({
       <SupportLine game="downstream" />
     </div>
   );
-}
-
-/** Today's Slice as the results screen's next step, or null once it's done. In Slice's own
- *  look: a paper slab on the cutting mat, with the coral dashed cut. */
-function useNextSlice(): NextUpItem | null {
-  const today = useSliceToday();
-  if (!today || today.result) return null; // still reading storage, or Slice is done
-  return {
-    to: "slice",
-    href: "/slice/",
-    title: "Next: today's Slice",
-    description: "One straight line to split a country's population in half. Harder than it looks.",
-    icon: (
-      <svg viewBox="0 0 32 32" className="size-8" aria-hidden="true">
-        <path d="M6 9.5 14 5l12 4.5-1.5 11L17 27 6.5 22.5Z" transform="translate(0 1.6)" fill="var(--color-slab-side)" />
-        <path d="M6 9.5 14 5l12 4.5-1.5 11L17 27 6.5 22.5Z" fill="var(--color-slab)" />
-        <path d="M3.5 19.5 28.5 10" fill="none" stroke="var(--color-coral)" strokeWidth="2" strokeLinecap="round" strokeDasharray="3 2.6" />
-      </svg>
-    ),
-  };
 }
 
 /** Loading, not launched yet, and no puzzle file: a calm card on the land ground. */

@@ -10,6 +10,7 @@ import Loading from "@/components/Loading";
 import SiteFooter from "@/components/SiteFooter";
 import { gameJsonLd, pageMetadata } from "@/lib/seo";
 import { PRACTICE } from "@/games/slice/practice";
+import WhenOpen from "@/components/WhenOpen";
 import SliceGame from "./SliceGame";
 
 const DESCRIPTION =
@@ -55,7 +56,7 @@ export default function SlicePage() {
               ],
               [
                 "See where others cut.",
-                "Once your round is over, thin lines show where other players cut the same country at a similar angle to yours. With enough of them, one thicker crowd line shows the middle of them all, and what it cut off. Press Crowd to see them again.",
+                "Once your round is over, thin lines show where other players cut the same country at a similar angle to yours: cut north to south, and you see other north to south cuts. A key above the map says which line is yours, and the result says how many of those cuts yours was closer than. Press Similar cuts by others to see them again: the population columns sink away, so the lines and the cities are easy to see.",
               ],
               ["Share your score.", "After four rounds you have a score out of 400. Share it, with each round's score, to compare with friends. It never gives away the answers."],
             ].map(([title, text], i) => (
@@ -69,6 +70,16 @@ export default function SlicePage() {
               </li>
             ))}
           </ol>
+          <WhenOpen mode="fraction">
+            <h2 className="font-display mt-8 text-xl font-semibold">Slice Fraction</h2>
+            <p className="mt-2 leading-relaxed text-ink-soft">
+              The same game with a different goal each day: cut off a quarter, a third, three quarters or 10% of each country&apos;s population. Pick Fraction above the board to play its four
+              countries. It has its own puzzle numbers and scores, and finishing it counts for your daily streak like any other puzzle.
+            </p>
+            <p className="mt-2 leading-relaxed text-ink-soft">
+              Scoring is the same as Classic, except on 10% days, when a cut&apos;s score halves for every 5 points off instead of 8: 1 point off scores 87, 3 off 66 and 8 off 33.
+            </p>
+          </WhenOpen>
           <h2 className="font-display mt-8 text-xl font-semibold">Practice on past countries</h2>
           <p className="mt-2 leading-relaxed text-ink-soft">
             Want more than four a day? Practice on a country from an earlier puzzle. It plays just like a daily round, and it never touches your score, streak or stats.

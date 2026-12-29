@@ -69,6 +69,7 @@ from shapely.ops import nearest_points
 from config import (
     BOX, CITY_COAST_KM, CITY_NAME_FIXES, CONTESTED, HINT_CITIES, POPULATION_CRS, UCDB_GPKG, UCDB_LAYER, COUNTRY_REUSE_DAYS, WELL_KNOWN_REUSE_DAYS, PRACTICE_FILE, PRACTICE_REUSE_DAYS, DAY_ROUNDS, DEFAULT_DAYS, DISPLAY_NAMES, OUT_DIR, OUTLINE_DECIMALS,
     OUTLINE_SIMPLIFY, POOL_MIN_KM2, POOL_MIN_PEOPLE, POPULATION_TIF, POPULATION_TOLERANCE, PUZZLE_DIR,
+    FRACTION_CLASSIC_GAP, FRACTION_DIR, FRACTION_FIRST_DAY, FRACTION_REUSE_DAYS, FRACTION_TARGETS,
     DAY_TIERS, EASY_DAYS, RECOGNISABLE, VALIDATION_COUNTRIES, WELL_KNOWN,
 )
 from countries import find, load_countries, mainland, parts, project
@@ -402,6 +403,52 @@ def pick_day(candidates: list, used: dict[str, int], day: int, rng: np.random.Ge
         continents.add(pick.CONTINENT)
     return chosen
 
+def classic_rounds() -> tuple[dict[str, list[int]], dict[str, dict]]:
+    """Every day each country is in Classic, and its latest round there."""
+    days, rounds = {}, {}
+    for f in sorted(PUZZLE_DIR.glob("[0-9][0-9][0-9][0-9].json")):
+        puzzle = json.loads(f.read_text(encoding="utf-8"))
+        for r in puzzle["rounds"]:
+            days.setdefault(r["id"], []).append(puzzle["puzzle"])
+            rounds[r["id"]] = r
+    return days, rounds
+
+
+def generate_fraction(days: int, seed: int | None) -> None:
+    """The next Slice Fraction puzzles: one share all day (FRACTION_TARGETS in turn). Run it after
+    `generate`, so it can keep clear of the countries Classic uses around the same day. A
+    country's board is the same on every day, so it's taken from a Classic puzzle if there is one."""
+    countries = load_countries()
+    candidates = pool(countries)
+    classic, boards = classic_rounds()
+    FRACTION_DIR.mkdir(parents=True, exist_ok=True)
+    last, used = 0, {}
+    for f in sorted(FRACTION_DIR.glob("[0-9][0-9][0-9][0-9].json")):
+        puzzle = json.loads(f.read_text(encoding="utf-8"))
+        last = puzzle["puzzle"]
+        used.update({r["id"]: last for r in puzzle["rounds"]})
+    rng = np.random.default_rng(1000 + last if seed is None else seed)
+    with rasterio.open(POPULATION_TIF) as src:
+        for number in range(last + 1, last + days + 1):
+            site_day = number + FRACTION_FIRST_DAY - 1
+            target = FRACTION_TARGETS[(number - 1) % len(FRACTION_TARGETS)]
+            free = [
+                c for c in candidates
+                if number - used.get(c.ADMIN, -10**6) > FRACTION_REUSE_DAYS
+                and all(abs(site_day - d) > FRACTION_CLASSIC_GAP for d in classic.get(c.ADMIN, []))
+            ]
+            rounds = []
+            for c in pick_day(free, {}, number, rng):
+                r = boards.get(c.ADMIN) or round_json(build(countries, src, c.ADMIN), "population", target)
+                rounds.append({**r, "mode": "population", "target": target})
+                used[c.ADMIN] = number
+            rounds.sort(key=lambda r: tier(r["id"]))  # most familiar first, as Classic
+            path = FRACTION_DIR / f"{number:04d}.json"
+            path.write_text(json.dumps({"puzzle": number, "rounds": rounds}, ensure_ascii=False, separators=(",", ":")),
+                            encoding="utf-8")
+            print(f"#{number:04d} (day {site_day}) {target:.2f}  " + ", ".join(r["country"] for r in rounds), flush=True)
+
+
 def generate(days: int, seed: int | None) -> None:
     countries = load_countries()
     candidates = pool(countries)
@@ -516,6 +563,7 @@ def main() -> None:
     g = sub.add_parser("generate", help="write the next batch of daily puzzles to public/data/slice/")
     g.add_argument("--days", type=int, default=DEFAULT_DAYS)
     g.add_argument("--seed", type=int, default=None, help="default: the last puzzle number (repeatable runs)")
+    g.add_argument("--fraction", action="store_true", help="Slice Fraction puzzles instead (public/data/slice-fraction/); run after Classic's")
     sub.add_parser("repopulate", help="turn the land rounds of existing puzzles into half-the-population rounds")
     sub.add_parser("refact", help="re-measure the fact line of every round in the existing puzzles")
     sub.add_parser("recities", help="add the hint's three biggest cities to every round in the existing puzzles")
@@ -524,7 +572,7 @@ def main() -> None:
     if args.cmd == "validate":
         run(list(VALIDATION_COUNTRIES), VALIDATION_COUNTRIES)
     elif args.cmd == "generate":
-        generate(args.days, args.seed)
+        (generate_fraction if args.fraction else generate)(args.days, args.seed)
     elif args.cmd == "repopulate":
         repopulate()
     elif args.cmd == "refact":

@@ -14,6 +14,7 @@ export default function ShareButton({
   game,
   number,
   preview,
+  mode,
   text,
   card,
   onTap,
@@ -21,6 +22,8 @@ export default function ShareButton({
   game: "slice" | "downstream";
   number: number;
   preview: boolean;
+  /** Slice's mode, for analytics. */
+  mode?: string;
   text: string;
   card: ShareCard;
   /** The game's own button sound. */
@@ -35,13 +38,13 @@ export default function ShareButton({
   async function copy() {
     onTap?.();
     const outcome = await copyText(text);
-    track("result_shared", { game, puzzle: number, preview, outcome });
+    track("result_shared", { game, puzzle: number, preview, mode, outcome });
     showCopied(outcome);
   }
   async function share() {
     onTap?.();
     const outcome = await openShareSheet(text, card?.file);
-    track("result_shared", { game, puzzle: number, preview, outcome });
+    track("result_shared", { game, puzzle: number, preview, mode, outcome });
     // The sheet failed for some other reason than the player closing it: it fell back to copying.
     if (outcome === "copied" || outcome === "failed") showCopied(outcome);
   }
@@ -77,7 +80,7 @@ export default function ShareButton({
         <a
           href={card.url}
           download={card.file.name}
-          onClick={() => track("result_shared", { game, puzzle: number, preview, outcome: "saved" })}
+          onClick={() => track("result_shared", { game, puzzle: number, preview, mode, outcome: "saved" })}
           className="self-center text-xs font-semibold whitespace-nowrap text-coral-deep underline decoration-coral/40 underline-offset-[3px] hover:decoration-coral-deep [@media(pointer:coarse)]:hidden"
         >
           Save the picture

@@ -25,7 +25,10 @@ const POSTHOG_SCRIPT = "https://eu-assets.i.posthog.com/static/array.js";
 export const ANALYTICS_HOSTS = ["pondo.games"];
 
 type Game = "slice" | "downstream";
-type Play = { game: Game; puzzle: number; preview: boolean };
+/** As the scores API names them: each Slice mode has its own scores. */
+type ScoredGame = Game | "slice_fraction";
+/** `mode`: Slice only, "classic" or "fraction"; each numbers its own puzzles. */
+type Play = { game: Game; puzzle: number; preview: boolean; mode?: string };
 
 /** Every event the site sends, and what each carries. */
 export type Events = {
@@ -33,6 +36,8 @@ export type Events = {
    *  many different days it has visited, today included (how often they come). */
   daily_visit: { day: number; visits: number };
   puzzle_started: Play;
+  /** A tab on the Slice page (Classic, Fraction): the mode the player moved to. */
+  slice_mode_selected: { mode: string };
   /** `streak`: the player's shared streak (both games, lib/streak.ts) after this puzzle, as the
    *  summary shows it; `freezes`: streak freezes held after it. On yesterday's puzzle (preview)
    *  both are the streak as it stands, as that play doesn't count. `hintsUsed`: Slice only, how
@@ -55,18 +60,18 @@ export type Events = {
    *  day's results; `game` when it's on a game's page. */
   tip_clicked: { location: "footer" | "results"; game?: Game };
   /** A finished daily puzzle sent to the scores API (lib/scores.ts), one per attempt. */
-  score_submitted: { game: Game; puzzle: number; success: boolean };
+  score_submitted: { game: ScoredGame; puzzle: number; success: boolean };
   /** A next step under a finished day's results (components/NextUp.tsx). `from`: this game;
-   *  `to`: the other game's name, "yesterday" or "practice"; `position`: 1 from the top. */
+   *  `to`: the other game's name, "slice_fraction", "yesterday" or "practice"; `position`: 1 from the top. */
   next_game_clicked: { from: Game; to: string; position: number };
   /** Slice's chips over the map after a reveal: which one, and what it's now set to. */
   overlay_toggled: { overlay: "cities" | "perfect_cut" | "crowd"; on: boolean };
   /** Slice drew other players' cuts as a round settled. `count`: how many (only those at a
-   *  similar angle to the player's); `mode`: what the round asked for ("half"). */
+   *  similar angle to the player's); `mode`: what the round asked for ("half", "fraction10"). */
   crowd_lines_shown: { count: number; mode: string };
   /** The results chart switched between "total" and "round_1", "round_2"... (Downstream's
    *  drops count as rounds here.) */
-  distribution_viewed: { game: Game; view: string };
+  distribution_viewed: { game: ScoredGame; view: string };
 };
 
 type PostHog = { __loaded?: boolean; capture: (name: string, data?: object) => void };

@@ -12,7 +12,7 @@
 //
 // Mark only past days: today's own puzzle should be played, so its summary has a real result.
 
-import { getPuzzleNumber } from "./daily";
+import { getPuzzleNumber, numberOn, siteDay } from "./daily";
 import { getHistory, removeResult, removeSetting, saveResult } from "./storage";
 import { MILESTONES_SHOWN, readStreak, SEED, STREAK_GAMES } from "./useStreak";
 
@@ -26,16 +26,16 @@ export function installStreakHelpers(): void {
       const today = getPuzzleNumber();
       const s = readStreak(today);
       console.log(`Today is #${today}.`, s);
-      console.table(STREAK_GAMES.map((g) => ({ game: g, played: Object.keys(getHistory(g)).join(", ") })));
+      console.table(STREAK_GAMES.map((g) => ({ game: g, played: Object.keys(getHistory(g)).map((n) => siteDay(g, Number(n))).join(", ") })));
       return s;
     },
     play(game: string, ...days: number[]) {
       check(game);
-      days.forEach((d) => saveResult(game, d, { points: 0, devStandIn: true }));
+      days.forEach((d) => saveResult(game, numberOn(game, d), { points: 0, devStandIn: true }));
     },
     unplay(game: string, ...days: number[]) {
       check(game);
-      days.forEach((d) => removeResult(game, d));
+      days.forEach((d) => removeResult(game, numberOn(game, d)));
     },
     old() {
       removeSetting("site", SEED);
