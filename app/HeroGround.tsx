@@ -15,6 +15,7 @@
 
 import { useEffect, useRef } from "react";
 import { useTheme } from "@/lib/useTheme";
+import { afterEntrance } from "./heroQueue";
 
 type Fx = {
   mount: (el: HTMLElement, id: string, o: { palette?: object; params?: object; seed?: number }) => Promise<FxApi>;
@@ -44,14 +45,18 @@ export default function HeroGround() {
     const el = ref.current;
     if (!el) return;
     let cancelled = false;
-    loadFx()
-      .then(async (fx) => {
-        if (cancelled) return;
-        const a = await fx.mount(el, "dotted-globe", { palette: fx.readPalette(el), params: PARAMS, seed: SEED });
-        if (cancelled) a.destroy();
-        else api.current = a;
-      })
-      .catch((err) => console.warn("hero globe:", err));
+    // Loaded and built in its turn with the tiles' scenes (heroQueue.ts), so it never stalls the
+    // hero's entrance; the kit fades its canvas in.
+    afterEntrance(() => {
+      // Not awaited: the kit downloads its effect first, and the tiles needn't wait for that.
+      loadFx()
+        .then((fx) => (cancelled ? null : fx.mount(el, "dotted-globe", { palette: fx.readPalette(el), params: PARAMS, seed: SEED })))
+        .then((a) => {
+          if (a && cancelled) a.destroy();
+          else if (a) api.current = a;
+        })
+        .catch((err) => console.warn("hero globe:", err));
+    });
     return () => {
       cancelled = true;
       api.current?.destroy();

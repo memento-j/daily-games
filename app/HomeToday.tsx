@@ -12,7 +12,7 @@ import { useTodayResult as useDownstreamToday } from "@/games/downstream/useToda
 import { useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
 
 /** Which of today's games are done: null while storage hasn't been read. */
-function useDone(): { slice: boolean; downstream: boolean } | null {
+export function useDone(): { slice: boolean; downstream: boolean } | null {
   const slice = useSliceToday();
   const downstream = useDownstreamToday();
   if (!slice || !downstream) return null;
@@ -113,7 +113,7 @@ export function HomePeeker({ size = "size-8", horizon = true }: { size?: string;
             <span
               key={i}
               className="home-burst absolute top-1/2 left-1/2 size-1.5 rounded-full"
-              style={{ background: color, "--to-x": `${x}px`, "--to-y": `${y}px`, animationDelay: `${120 + i * 40}ms` } as React.CSSProperties}
+              style={{ background: color, "--to-x": `${x}px`, "--to-y": `${y}px`, animationDelay: `calc(var(--burst-after, 0ms) + ${120 + i * 40}ms)` } as React.CSSProperties}
             />
           ))}
         </span>

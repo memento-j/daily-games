@@ -58,8 +58,11 @@ function stage(host: HTMLElement, [rest, back]: [number, number], draw: (t: numb
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
-  Object.assign(renderer.domElement.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block" });
-  host.appendChild(renderer.domElement);
+  // Hidden until its first frame is drawn, then faded in over the tile's ground colour (it used
+  // to pop in). Reduced motion: shown at once.
+  const canvas = renderer.domElement;
+  Object.assign(canvas.style, { position: "absolute", inset: "0", width: "100%", height: "100%", display: "block", opacity: "0" });
+  host.appendChild(canvas);
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
@@ -88,9 +91,14 @@ function stage(host: HTMLElement, [rest, back]: [number, number], draw: (t: numb
     frameIt(camera, w / h);
     camera.updateProjectionMatrix();
   }
+  let shown = false;
   function render() {
     draw(t);
     renderer.render(scene, camera);
+    if (shown) return;
+    shown = true;
+    canvas.style.transition = still ? "none" : "opacity 700ms cubic-bezier(0.22, 1, 0.36, 1)";
+    requestAnimationFrame(() => (canvas.style.opacity = "1"));
   }
   // One turn: quickly back from the finished picture to the bare board, then the game, as far as
   // the finished picture again. The loop is one circle in time, so nothing ever jumps.

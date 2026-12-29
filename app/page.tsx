@@ -6,7 +6,6 @@ import { SITE_DESCRIPTION, SITE_NAME } from "@/lib/site";
 import { countryPages } from "./countries/data";
 import DownstreamStatus from "./DownstreamStatus";
 import { DownstreamYesterday, SliceYesterday } from "./HomeYesterday";
-import { HomePeeker, TodayProgress } from "./HomeToday";
 import WhenOpen from "@/components/WhenOpen";
 import CircleStatus, { CircleNewTag } from "./CircleStatus";
 import FractionStatus, { FractionNewTag } from "./FractionStatus";
@@ -15,7 +14,7 @@ import Reveal from "./Reveal";
 import HeroGround from "./HeroGround";
 import HomeNav from "./HomeNav";
 import { TileArt } from "./HeroTiles";
-import TodayDate from "./TodayDate";
+import HeroBadge from "./HeroBadge";
 
 // The homepage (redesigned 2026-12-06 with the taste-skill's layout rules, in Tailwind):
 //   1. Today's games: the headline, then a tile per game with today's status, so a new
@@ -96,16 +95,9 @@ export default function Home() {
           <HeroGround />
           <div className={`${WRAP} relative z-[1]`}>
             <div className="hero-text flex flex-col items-center text-center">
-              {/* The Peeker looks over today's date at the page, its eyes following the mouse. */}
-              <div className="home-rise flex flex-col items-center">
-                <span className="relative z-0 -mb-[21px] block" aria-hidden="true">
-                  <HomePeeker size="size-14" horizon={false} />
-                </span>
-                <div className="relative z-10 flex min-h-8 flex-wrap items-center justify-center gap-x-4 gap-y-1 rounded-full border border-line bg-card px-4 py-1.5">
-                  <TodayDate />
-                  <TodayProgress />
-                </div>
-              </div>
+              {/* The Peeker looks over today's date at the page, its eyes following the mouse.
+                  Hidden until the browser knows the date and progress, then it rises (HeroBadge). */}
+              <HeroBadge />
               <h1
                 id="hero-h"
                 className="font-display mx-auto mt-5 max-w-[13ch] text-[clamp(44px,6.4vw,104px)] leading-none font-medium tracking-[-0.045em] text-balance lg:mt-6"

@@ -844,7 +844,8 @@ button:not(:disabled),
   transition: translate 140ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .home-peeker.is-happy .home-peeker-body {
-  animation: home-hop 700ms cubic-bezier(0.22, 1, 0.36, 1) 150ms both;
+  /* --burst-after: the hero's Peeker hops only once it has popped up (.hero-badge). */
+  animation: home-hop 700ms cubic-bezier(0.22, 1, 0.36, 1) calc(var(--burst-after, 0ms) + 150ms) both;
 }
 @keyframes home-hop {
   0%,
@@ -1045,7 +1046,74 @@ button:not(:disabled),
   animation: home-blink 5.5s ease-in-out 2s infinite;
 }
 
+/* The hero tiles' stills (app/HeroTiles.tsx, posterVars): the scene's finished frame for the
+   tile's shape (4:3, 16:9 from 640px, 2:1 from 1024px, as in app/page.tsx) and the theme. Only
+   the matching ones download. The live scene's canvas fades in over it. */
+.hero-poster {
+  background: var(--poster-light-narrow) center / cover no-repeat;
+}
+:root[data-theme="dark"] .hero-poster {
+  background-image: var(--poster-dark-narrow);
+}
+@media (min-width: 640px) {
+  .hero-poster {
+    background-image: var(--poster-light-medium);
+  }
+  :root[data-theme="dark"] .hero-poster {
+    background-image: var(--poster-dark-medium);
+  }
+}
+@media (min-width: 1024px) {
+  .hero-poster {
+    background-image: var(--poster-light-wide);
+  }
+  :root[data-theme="dark"] .hero-poster {
+    background-image: var(--poster-dark-wide);
+  }
+}
+
+/* The hero's badge (app/HeroBadge.tsx): fully hidden, with its room held, until the browser
+   knows today's date and progress; then the pill rises and the Peeker pops up from behind it.
+   The Peeker's holder is clipped at the pill's top edge (21px up from its bottom, where the pill
+   overlaps it), so before it pops it sits out of sight behind the pill. */
+.hero-badge:not([data-ready]) {
+  visibility: hidden;
+}
+.hero-badge {
+  --burst-after: 900ms;
+}
+.hero-badge-peek {
+  clip-path: inset(-60% -60% 21px -60%);
+}
+@keyframes hero-badge-pill {
+  from {
+    opacity: 0;
+    translate: 0 12px;
+    scale: 0.94;
+    filter: blur(4px);
+  }
+}
+.hero-badge[data-ready] .hero-badge-pill {
+  animation: hero-badge-pill 640ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes hero-badge-peek {
+  from {
+    translate: 0 38px;
+  }
+}
+.hero-badge[data-ready] .hero-badge-peeker {
+  /* A slight overshoot, so it pops up rather than slides. */
+  animation: hero-badge-peek 640ms cubic-bezier(0.34, 1.45, 0.64, 1) 240ms both;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .hero-badge[data-ready] .hero-badge-pill,
+  .hero-badge[data-ready] .hero-badge-peeker {
+    animation: none;
+  }
+  .hero-badge {
+    --burst-after: 0ms;
+  }
   .home-rise,
   .home-word > span,
   .home-float,
