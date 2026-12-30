@@ -12,7 +12,6 @@
 
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import Countdown from "@/components/Countdown";
 import NextUp, { type NextUpItem } from "@/components/NextUp";
 import { ScoreChart, ScoreSummary, useScoreComparison } from "@/components/ScoreComparison";
 import ShareButton from "@/components/ShareButton";
@@ -40,13 +39,13 @@ import { otherPractice, PRACTICE, type PracticeCountry } from "@/games/slice/pra
 import type { SliceScene } from "@/games/slice/scene";
 import { drawSliceCard } from "@/games/slice/shareCard";
 import { firstDay, gameTitle, modeFrom, type SliceMode } from "@/games/slice/modes";
-import { useNextCircle, useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
+import { useClassicResult, useNextCircle, useNextClassic, useNextFraction } from "@/games/slice/nextSlice";
 import { storageKeyFor } from "@/games/slice/schedule";
 import { bandOf, formatShare, halfEvery, MAX_SCORE, maxScore, missOf, scoreCut, totalScore } from "@/games/slice/scoring";
 import { sound } from "@/games/slice/sound";
 import type { Puzzle, Round } from "@/games/slice/types";
 import { useSliceGame, type Load } from "@/games/slice/useSliceGame";
-import { useStats, useTodayResult as useSliceToday } from "@/games/slice/useTodayResult";
+import { useStats } from "@/games/slice/useTodayResult";
 import CircleGame from "./CircleGame";
 import FractionDemo from "./FractionDemo";
 import ModeTabs from "./ModeTabs";
@@ -839,12 +838,22 @@ function practiceItem(number: number): NextUpItem {
   };
 }
 
-/** The end of a practice round: the score, then today's puzzle or another country. */
+/** The end of a practice round: the score, then today's puzzles, then another country. Everything
+ *  still to play today is offered, Slice first; no countdown, as practice countries don't change
+ *  daily (developer's call, 2026-12-29). */
 function PracticeSummary({ country, cut, hinted, crowdLine }: { country: PracticeCountry; cut: SavedCut; hinted: boolean; crowdLine: ReactNode }) {
-  const today = useSliceToday();
-  const nextGame = useNextDownstream();
+  const classic = useNextClassic();
+  const classicResult = useClassicResult();
+  const fraction = useNextFraction(!classic);
+  const circle = useNextCircle(!classic && !fraction);
+  const downstream = useNextDownstream();
+  const toPlay = [fraction, circle, downstream].filter((item) => item !== null);
+  // Once today's Slice is done, the next puzzle takes the lead and Slice's results stay in reach.
+  const lead = classic ? null : toPlay[0];
+  const rows = [...(classic ? toPlay : toPlay.slice(1)), ...(classicResult ? [classicResult] : [])];
   return (
-    <div className="flex flex-col gap-3 px-1 pb-1">
+    // Scrolls like the day's summary, so the board keeps its room on a short screen.
+    <div className="sheet-fade flex max-h-[max(330px,50svh)] flex-col gap-3 overflow-y-auto px-1 pb-4 *:shrink-0">
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-[22px] font-semibold tracking-[-0.02em]">
@@ -866,9 +875,10 @@ function PracticeSummary({ country, cut, hinted, crowdLine }: { country: Practic
       </div>
       {crowdLine}
       {/* The one coral action: today's puzzle, while it's still to play. */}
-      {today && !today.result && (
+      {classic && (
         <a
-          href="/slice/"
+          href={classic.href}
+          onClick={() => track("next_game_clicked", { from: "slice", mode: "practice", to: classic.to, position: 1 })}
           className="flex h-12 items-center justify-center gap-2 rounded-full bg-coral text-[18px] font-bold text-white transition-colors hover:bg-coral-strong"
         >
           Play today&apos;s Slice
@@ -877,14 +887,12 @@ function PracticeSummary({ country, cut, hinted, crowdLine }: { country: Practic
           </svg>
         </a>
       )}
-      {/* Then the other game: practice was pulling players away from Downstream (2026-10-27). */}
-      <NextUp from="slice" mode="practice" next={nextGame} />
+      <NextUp from="slice" mode="practice" next={lead} rows={rows} above={classic ? 1 : 0} />
       <div>
         {/* No "try again": today's puzzle is the next step (developer's call, 2026-10-23). */}
         <p className="mb-2 text-sm font-semibold text-ink-soft">Practice another</p>
         <PracticeChips countries={otherPractice(country.slug)} />
       </div>
-      {today?.result && <Countdown prefix="New countries in" className="text-center text-sm text-ink-soft" />}
     </div>
   );
 }

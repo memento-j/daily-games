@@ -204,7 +204,8 @@ export function Notice({ load }: { load: Exclude<Load, { status: "ready" }> }) {
               ? "That country isn't open for practice yet."
               : "That puzzle isn't available. Only today's and yesterday's puzzles can be played."}
         </p>
-        <Countdown prefix="New countries in" className="mt-3 block text-ink-soft" />
+        {/* The countdown is the daily puzzles': practice countries don't change with the day. */}
+        {load.status !== "noPractice" && <Countdown prefix="New countries in" className="mt-3 block text-ink-soft" />}
         {/* A plain link: ?puzzle= is gone after a fresh load of /slice/. */}
         <a href="/slice/" className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-coral-deep">
           Play today&apos;s puzzle

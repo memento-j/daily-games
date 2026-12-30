@@ -70,7 +70,8 @@ export type Events = {
   /** A finished daily puzzle sent to the scores API (lib/scores.ts), one per attempt. */
   score_submitted: { game: ScoredGame; puzzle: number; success: boolean };
   /** A next step under a finished day's results (components/NextUp.tsx). `from`: this game;
-   *  `to`: the other game's name, "slice_fraction", "slice_circle", "yesterday" or "practice"; `position`: 1 from the top;
+   *  `to`: the other game's name, "slice_fraction", "slice_circle", "yesterday", "practice", or from practice
+   *  "slice_results" (today's Slice, already played); `position`: 1 from the top;
    *  `mode`: which of Slice's modes was just finished. */
   next_game_clicked: { from: Game; mode?: string; to: string; position: number };
   /** Slice's chips over the map after a reveal: which one, and what it's now set to. */

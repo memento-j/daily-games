@@ -6,6 +6,7 @@
 
 import type { NextUpItem } from "@/components/NextUp";
 import { fractionTarget, MODES } from "./modes";
+import { MAX_SCORE } from "./scoring";
 import { useTodayResult } from "./useTodayResult";
 import { fractionWords } from "./words";
 
@@ -43,6 +44,20 @@ function SlabOutline({ cut }: { cut: string }) {
       <path d={cut} fill="none" stroke="var(--color-coral)" strokeWidth="2.4" strokeLinecap="round" strokeDasharray="3 2.6" />
     </svg>
   );
+}
+
+/** Today's Slice once it's played: the way back to its results, from practice. */
+export function useClassicResult(): NextUpItem | null {
+  const result = useTodayResult(MODES.classic)?.result;
+  if (!result) return null;
+  return {
+    to: "slice_results",
+    href: MODES.classic.path,
+    fullLoad: true,
+    title: "Today's Slice results",
+    description: `You scored ${result.points}/${4 * MAX_SCORE}. See how you compare.`,
+    icon: <SlabOutline cut="M3.5 19.5 28.5 10" />,
+  };
 }
 
 const FRACTION_CUT = "M17.5 28 28.5 12";

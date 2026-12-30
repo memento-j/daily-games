@@ -49,6 +49,7 @@ export default function NextUp({
   mode,
   next,
   rows = [],
+  above = 0,
 }: {
   /** The game whose results these are. */
   from: "slice" | "downstream";
@@ -58,14 +59,16 @@ export default function NextUp({
   next?: NextUpItem | null;
   /** The quieter choices under it. */
   rows?: NextUpItem[];
+  /** Next steps already shown above this (practice's coral button), so `position` counts them. */
+  above?: number;
 }) {
   if (!next && rows.length === 0) return null;
   const clicked = (to: string, position: number) => () => track("next_game_clicked", { from, mode, to, position });
-  const firstRow = next ? 2 : 1;
+  const firstRow = above + (next ? 2 : 1);
   return (
     <div className="flex flex-col gap-2">
       {next && (
-        <ItemLink item={next} onClick={clicked(next.to, 1)} className={`group flex items-center gap-3 rounded-2xl p-3 ring-1 transition-shadow ${next.tone ?? ""}`}>
+        <ItemLink item={next} onClick={clicked(next.to, above + 1)} className={`group flex items-center gap-3 rounded-2xl p-3 ring-1 transition-shadow ${next.tone ?? ""}`}>
           <span className="shrink-0">{next.icon}</span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-1.5 text-sm font-semibold">
