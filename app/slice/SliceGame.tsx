@@ -284,15 +284,12 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
     g.act({ type: "cut", line });
     const scored = scoreCut(round, line);
-    // The last try settles the round: the perfect cut comes before the split, and other
-    // players' cuts once the reveal has finished (the effect above), exactly as after Keep.
-    // They used to come before the split here, which only happened on a second try with
-    // similar cuts loaded, so it looked random.
-    const settles = g.game.tries + 1 >= MAX_TRIES;
-    crowdMoment.current = settles;
-    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss, round.target), () => setRevealDone(true), {
-      before: settles ? { crowd: null, perfect: perfectOn } : null,
-    });
+    // The last try settles the round. Nothing else shows until this cut's reveal has
+    // finished: then the perfect cut and other players' cuts arrive (the effects above),
+    // exactly as after Keep. Both used to play before the split here (developer's call,
+    // 2026-12-31: the cut comes first, always).
+    crowdMoment.current = g.game.tries + 1 >= MAX_TRIES;
+    scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss, round.target), () => setRevealDone(true));
   }
 
   // The hint: the three biggest cities as dots, for the rest of this round. No score cost.
