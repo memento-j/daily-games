@@ -32,7 +32,7 @@ import { GAME_NAME } from "@/games/slice/config";
 import { loadCuts, type CutsResponse } from "@/lib/cuts";
 import { crowdFor, cutMode, type Crowd } from "@/games/slice/crowd";
 import { crosses, perfectLine, share } from "@/games/slice/cut";
-import { hinted, MAX_TRIES, triesLeft, type SavedCut } from "@/games/slice/game";
+import { hinted, triesLeft, type SavedCut } from "@/games/slice/game";
 import { HintIcon } from "@/games/slice/HintIcon";
 import { lineThrough } from "@/games/slice/geometry";
 import { otherPractice, PRACTICE, type PracticeCountry } from "@/games/slice/practice";
@@ -223,22 +223,13 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
   }, [sceneReady, overlaysOpen, perfectOn, finished, key]);
 
-  // Other players' cuts: their moment once, as a round settles (after the reveal of the
-  // second cut, or on Keep), then only through their chip. Never while a cut is playing out.
-  const crowdMoment = useRef(false);
+  // Other players' cuts: off unless the player turns their chip on (developer's call,
+  // 2026-12-31: they used to play once by themselves as the round settled). The chip only
+  // shows once the round has settled, so they never help a try.
   useEffect(() => {
     if (!sceneReady || !overlaysOpen) return;
     scene.current?.setCrowd(crowd);
-    // Only at that moment: cuts that load later wait for the chip, rather than appearing mid-look.
-    if (crowdMoment.current) {
-      crowdMoment.current = false;
-      if (crowd) {
-        scene.current?.playCrowd();
-        crowdShown(crowd);
-      }
-    }
     if (crowdOn) scene.current?.showCrowd();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- crowdShown only reports it
   }, [sceneReady, overlaysOpen, crowd, crowdOn, key]);
 
   function toggleCrowd() {
@@ -247,13 +238,6 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     setCrowdOn(on);
     if (!on) scene.current?.hideCrowd(); // turning it on is the effect above
     track("overlay_toggled", { overlay: "crowd", on });
-  }
-
-  // The round is settling with this crowd. Reduced motion has no moment to watch, so the
-  // chip is left on instead.
-  function crowdShown(c: Crowd) {
-    track("crowd_lines_shown", { count: c.cuts.length, mode: cutMode(round) ?? "" });
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) setCrowdOn(true);
   }
 
   function toggleCities() {
@@ -284,11 +268,10 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
     }
     g.act({ type: "cut", line });
     const scored = scoreCut(round, line);
-    // The last try settles the round. Nothing else shows until this cut's reveal has
-    // finished: then the perfect cut and other players' cuts arrive (the effects above),
-    // exactly as after Keep. Both used to play before the split here (developer's call,
-    // 2026-12-31: the cut comes first, always).
-    crowdMoment.current = g.game.tries + 1 >= MAX_TRIES;
+    // Nothing else shows until this cut's reveal has finished: then, if it settles the round,
+    // the city names and the perfect cut arrive (the effects above), exactly as after Keep.
+    // The perfect cut used to play before the split here (developer's call, 2026-12-31: the
+    // cut comes first, always).
     scene.current?.reveal(line, perfectLine(round, line), share(round, line), scored.positive, bandOf(scored.miss, round.target), () => setRevealDone(true));
   }
 
@@ -341,7 +324,6 @@ function Board({ load, game: g }: { load: Extract<Load, { status: "ready" }>; ga
   function keep() {
     sound.tap();
     keptAt.current = performance.now();
-    crowdMoment.current = true; // played by the effect above as the round settles
     g.act({ type: "keep" });
   }
 

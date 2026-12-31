@@ -9,12 +9,10 @@
 // as an ink dashed line (a tester preferred it to a glass pane),
 // with a "Perfect cut for your angle · 50%" label.
 //
-// Other players' cuts at a similar angle (crowd.ts) appear once a round settles, never before,
-// as they'd help a second try, and only once the reveal has finished (after a second cut, or on
-// "Keep this cut"; the screen calls playCrowd), over the pieces laid flat. The perfect cut
-// waits for the end of the reveal too (2026-12-31); reveal's `before` can still play either
-// ahead of the split, but the screen no longer uses it. Then they go, so the board stays readable; the "Similar cuts
-// by others" chip brings them back. A key says whose line is whose (the screen's; faded here).
+// Other players' cuts at a similar angle (crowd.ts) show only when the screen's "Similar cuts
+// by others" chip is turned on (showCrowd), over the pieces laid flat; the chip appears only once
+// a round has settled, so they never help a try. playCrowd (a moment in and out) and reveal's
+// `before` remain, but the screen no longer uses them (2026-12-31). A key says whose line is whose (the screen's; faded here).
 //
 // Ripple's board (circleScene.ts) is this one with a circle instead of a cut, so its pieces are
 // `protected`, not private.
